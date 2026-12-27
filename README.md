@@ -10,6 +10,34 @@
 
 > 독립적인 커뮤니티 오픈소스 프로젝트이며 각 AI 제공자와 제휴·공식 인증 관계가 없습니다.
 
+### 로컬 Tool Calling — PDF를 읽고, 자르고, 새 문서로 만든다
+
+ForOauth의 차별점은 단순 채팅 래퍼가 아니라 **모델이 기기 안의 로컬 도구를 실제로 호출하는 에이전트 루프**라는 점입니다. 대화 기록에 PDF가 있거나 PDF 생성·요약·영역 추출을 요청한 경우에만 도구 정의와 시스템 안내를 조건부 주입해 일반 채팅의 토큰을 낭비하지 않습니다.
+
+```text
+사용자: 첨부 PDF에서 그림 영역을 잘라 요약 PDF로 만들어줘
+  ↓
+모델이 crop_pdf_region(doc_id, page, ymin/xmin/ymax/xmax) 호출
+  ↓ 앱이 0..1000 정규화 좌표를 픽셀로 안전 변환·Crop 자산 생성
+crop 결과 local://assetId 반환 → 비전 모델은 Crop 이미지를 보고 필요하면 재호출
+  ↓
+모델이 create_pdf(filename, markdown) 호출
+  ↓ 앱이 제목·목록·표·한글·local:// 이미지를 실제 A4 PDF로 렌더링
+생성 PDF를 어시스턴트 말풍선 문서 타일로 즉시 첨부 → 탭하여 시스템 저장 화면에서 다운로드
+```
+
+- **세 스트리밍 프로토콜 모두 연결**
+  - OpenAI Chat Completions: `delta.tool_calls[]` → assistant `tool_calls` + `role:tool` → 다음 스트림
+  - OpenAI Responses: `output_item.added(function_call)`·인자 delta/done → `function_call` + `function_call_output` → 다음 스트림
+  - Anthropic Messages: `tool_use`·`input_json_delta` → assistant `tool_use` + user `tool_result` → 다음 스트림
+- 사용자 요청당 최대 **6라운드**, 무한 호출 방지
+- 스트림 안에 도구 인자 조각이 나뉘어 와도 공통 `LocalToolAccumulator`로 누적
+- 도구 미지원 HTTP 400/422면 도구 정의·시스템 안내를 제거한 일반 요청으로 **1회 자동 폴백**
+- 중지 버튼·백그라운드 알림의 `[ForOauth] 중지`로 스트림과 도구 루프 취소
+- 도구 실행 중 `PDF 영역 자르는 중…`, `PDF 문서 생성 중…`을 채팅과 포그라운드 알림에 표시
+- PDF 내장 이미지 추출 자산과 Crop 자산은 검증된 앱 전용 ID만 참조하며 `..` 경로 이탈 차단
+- 외부 Tool Calling 서버·Python 런타임·Office SDK 없이 Android SDK와 기존 PDFBox만 사용
+
 ## 한국어
 
 ### 앱 소개
@@ -89,13 +117,12 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 - 응답이 완료되거나 취소되면 알림과 서비스 종료
 - `계정` 화면에서 백그라운드 응답 켜기·끄기 설정
 
-**GitHub 자동 업데이트 확인**
+**수동 업데이트 확인**
 
-- 앱 시작 시 공개 GitHub Releases에서 최신 버전 확인
+- 시작 시 자동으로 GitHub에 접속하지 않음
+- 홈 상단의 `Update check` 버튼 또는 계정 시트의 `Update check`를 눌렀을 때만 최신 Releases 확인
 - 새 버전이 있으면 현재 버전·버전 코드·변경 사항을 안내하고 `업데이트 다운로드` 제공
-- APK 다운로드 진행률·용량 표시 후 Android 시스템 설치 화면으로 연결
-- `계정` 화면의 `GitHub 업데이트 확인` 버튼으로 수동 확인 가능
-- GitHub API 오류·네트워크 오류 시 일반 대화 기능은 영향받지 않음
+- APK 다운로드 진행률·용량을 표시하고 Android 시스템 설치 화면으로 연결
 
 ### 개인정보와 보안
 
@@ -110,7 +137,7 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 
 ### 설치
 
-1. [Releases](../../releases)에서 `ForOauth-1.8.5.apk` 다운로드
+1. [Releases](../../releases)에서 `ForOauth-1.8.6.apk` 다운로드
 2. Android 8.0(API 26) 이상 기기에 설치
 3. 상단 제공자 영역을 탭해 OAuth 또는 API 키로 제공자 연결
 4. 백그라운드 응답 알림을 받으려면 Android 알림 권한 허용
@@ -121,7 +148,7 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 140 -VersionName '1.8.5'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 141 -VersionName '1.8.6'
 ```
 
 서명키와 비밀번호는 저장소에 포함되지 않습니다.
@@ -133,7 +160,7 @@ $env:FOROAUTH_KEY_PASSWORD = '...'
 $env:FOROAUTH_KEY_ALIAS = 'upload'
 ```
 
-### 이번 버전 `1.8.5` 변경 사항
+### 이번 버전 `1.8.6` 변경 사항
 
 **릴리스·공개 품질**
 
@@ -177,11 +204,39 @@ $env:FOROAUTH_KEY_ALIAS = 'upload'
 
 - Application ID `ai.foroauth.mobile`
 - Java 패키지 `ai.foroauth.mobile`
-- `versionName 1.8.5`, `versionCode 140`
+- `versionName 1.8.6`, `versionCode 141`
 - `minSdk 26`, `targetSdk 35`
 - MIT License
 
 ---
+
+### Local Tool Calling — read, crop and create PDF documents on-device
+
+ForOauth is more than a chat wrapper: the model can call **real local tools** on the phone. Tool schemas and instructions are injected only when the conversation contains PDF attachments or the user asks for PDF creation, extraction or summarization, avoiding extra tokens in ordinary chat.
+
+```text
+User: crop the figures in the attached PDF and build one summary PDF
+  ↓
+Model calls crop_pdf_region(doc_id, page, ymin/xmin/ymax/xmax)
+  ↓ app clamps normalized 0..1000 coordinates, crops and stores a private asset
+Returns local://assetId → a vision-capable model can inspect the crop and retry coordinates
+  ↓
+Model calls create_pdf(filename, markdown)
+  ↓ app renders headings, lists, tables, Korean text and local:// images into real A4 PDF
+Generated PDF is attached immediately to the assistant bubble; tap the tile to download via Android's system save screen
+```
+
+- **All three streaming protocols connected**
+  - Chat Completions: `delta.tool_calls[]` → assistant `tool_calls` + `role:tool` continuation
+  - Responses: `output_item.added(function_call)` and argument delta/done → `function_call` + `function_call_output`
+  - Anthropic Messages: `tool_use` and `input_json_delta` → assistant `tool_use` + user `tool_result`
+- Maximum six tool rounds per user request
+- Fragmented tool names and JSON arguments are accumulated by the shared `LocalToolAccumulator`
+- One automatic fallback to a normal request without tools/instructions on HTTP 400/422
+- Stop button and background `[ForOauth] 중지` cancel the stream and tool loop
+- Progress states such as `PDF 영역 자르는 중…` and `PDF 문서 생성 중…` appear in chat and the foreground notification
+- Only validated app-private asset IDs are accepted; path traversal is rejected
+- No external tool server, Python runtime or Office SDK: Android framework + existing bundled PDFBox only
 
 ## English
 
@@ -255,13 +310,12 @@ Captured from the release APK running on a clean Android 13 emulator. No account
 - Removes notifications and stops the service when generation finishes or is cancelled
 - Background response can be turned on or off from the Account screen
 
-**Automatic GitHub update checks**
+**Manual update check**
 
-- Checks the public GitHub Releases feed when the app starts
-- Shows the installed version, latest release tag and release notes when an update exists
-- `Download update` streams the APK with progress and size, then opens Android's system installation screen
-- Manual `Check GitHub updates` action in the Account sheet
-- Rate-limit or network failures never block normal chat usage
+- No GitHub request is made automatically at startup
+- Releases are checked only when tapping `Update check` on the home header or in the Account sheet
+- A newer release shows the installed version, latest release and notes with a `Download update` action
+- APK download shows progress and opens Android's system installer
 
 ### Privacy and security
 
@@ -276,13 +330,13 @@ Captured from the release APK running on a clean Android 13 emulator. No account
 
 ### Install
 
-Download `ForOauth-1.8.5.apk` from [Releases](../../releases), install on Android 8.0 (API 26) or later, then choose a provider at the top of the home screen.
+Download `ForOauth-1.8.6.apk` from [Releases](../../releases), install on Android 8.0 (API 26) or later, then choose a provider at the top of the home screen.
 
 ### Build and package
 
 Requirements: Windows PowerShell, JDK 17, Android SDK build-tools 35.0.0 and platform `android-35`. See the Korean build section for commands and signing environment variables. Signing keys and passwords are not included in the repository.
 
-### What changed in `1.8.5`
+### What changed in `1.8.6`
 
 **Release and repository quality**
 
@@ -326,7 +380,7 @@ Requirements: Windows PowerShell, JDK 17, Android SDK build-tools 35.0.0 and pla
 
 - Application ID `ai.foroauth.mobile`
 - Java package: `ai.foroauth.mobile`
-- Version: `1.8.5` (versionCode `129`)
+- Version: `1.8.6` (versionCode `129`)
 - minSdk `26`, targetSdk `35`
 - License: MIT
 
