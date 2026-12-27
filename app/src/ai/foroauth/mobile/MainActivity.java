@@ -289,7 +289,6 @@ public class MainActivity extends Activity {
         refreshModels(P_CORAL, false);
         refreshModels(P_OPENCODE, false);
         syncKeepAliveIdle();
-        UpdateManager.check(this, false);
     }
 
     private void syncKeepAliveIdle() {
@@ -718,6 +717,17 @@ public class MainActivity extends Activity {
         });
         topBar.addView(accountButton, accountLp);
         root.addView(topBar);
+        LinearLayout updateRow = UiKit.row(this);
+        updateRow.setGravity(Gravity.END);
+        updateRow.setPadding(UiKit.dp(18), 0, UiKit.dp(18), UiKit.dp(3));
+        TextView updateCheckButton = UiKit.outlineButton(this, "Update check", UiKit.PRIMARY_INK, UiKit.OUTLINE);
+        updateCheckButton.setTextSize(11.5f);
+        updateCheckButton.setPadding(UiKit.dp(12), UiKit.dp(4), UiKit.dp(12), UiKit.dp(4));
+        updateCheckButton.setMinHeight(0); updateCheckButton.setMinimumHeight(0);
+        updateCheckButton.setContentDescription("GitHub 최신 버전 확인 및 업데이트 다운로드");
+        updateCheckButton.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { UpdateManager.check(MainActivity.this, true); } });
+        updateRow.addView(updateCheckButton);
+        root.addView(updateRow);
 
         LinearLayout tabs = UiKit.row(this);
         tabs.setPadding(UiKit.dp(4), UiKit.dp(4), UiKit.dp(4), UiKit.dp(4));
@@ -4109,7 +4119,7 @@ private void activateDynamic(AppModels.DynamicProviderSession s) {
             toast(now ? "백그라운드 응답 연결을 켰습니다. 알림창에 ForOauth 연결이 유지됩니다." : "백그라운드 응답을 껐습니다.");
         }});
         LinearLayout.LayoutParams bglp = UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); bglp.topMargin = UiKit.dp(8); sheet.addView(bgToggle, bglp);
-        TextView updateButton = UiKit.outlineButton(this, "GitHub 업데이트 확인", UiKit.PRIMARY_INK, UiKit.OUTLINE);
+        TextView updateButton = UiKit.outlineButton(this, "Update check", UiKit.PRIMARY_INK, UiKit.OUTLINE);
         updateButton.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { UpdateManager.check(MainActivity.this, true); } });
         LinearLayout.LayoutParams ulp = UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); ulp.topMargin = UiKit.dp(8); sheet.addView(updateButton, ulp);
         final TextView bgStatus = UiKit.text(this, keepAliveDiagnostics(), 11.5f, UiKit.MUTED);
