@@ -1,0 +1,43 @@
+# Build output
+build/
+build-debug/
+build-aab/
+dist/
+publish/
+
+# Local tools and binary SDKs
+tools/
+
+# Secrets and signing material — never commit
+signing/
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+local-signing.ps1
+signing.properties
+secrets.properties
+.env
+.env.*
+
+# Local logs and generated screenshots
+artifacts/
+*.log
+*.png
+*.jpg
+*.jpeg
+*.webp
+
+# Local IDE / OS files
+.idea/
+.vscode/
+.gradle/
+*.iml
+Thumbs.db
+.DS_Store
+
+# Local release notes / temporary files
+github-auth.json
+*.tmp

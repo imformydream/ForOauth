@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Forge robot: antenna mast and lime beacon -->
+    <path android:fillColor="#93C5FD" android:pathData="M52.2,22 L55.8,22 L55.8,35 L52.2,35 Z" />
+    <path android:fillColor="#D9F99D" android:pathData="M54,20 m-5.4,0 a5.4,5.4 0 1,1 10.8,0 a5.4,5.4 0 1,1 -10.8,0" />
+    <!-- Side sensor blocks -->
+    <path android:fillColor="#173EA8" android:pathData="M19,45 Q19,42 22,42 L27,42 L27,65 L22,65 Q19,65 19,62 Z" />
+    <path android:fillColor="#173EA8" android:pathData="M81,42 L86,42 Q89,42 89,45 L89,62 Q89,65 86,65 L81,65 Z" />
+    <path android:fillColor="#60A5FA" android:pathData="M21.5,49 L24.5,49 L24.5,56 L21.5,56 Z M83.5,49 L86.5,49 L86.5,56 L83.5,56 Z" />
+    <!-- Cobalt chamfered chassis -->
+    <path android:fillColor="#2563EB" android:pathData="M33,34 L75,34 L84,43 L84,71 L77,78 L31,78 L24,71 L24,43 Z" />
+    <path android:fillColor="#93C5FD" android:pathData="M35,37 L73,37 L73,39.4 L35,39.4 Z" />
+    <path android:fillColor="#60A5FA" android:pathData="M35,73 L73,73 L73,75 L35,75 Z" />
+    <!-- Visor frame and screen -->
+    <path android:fillColor="#38BDF8" android:pathData="M32,46 Q32,42 36,42 L72,42 Q76,42 76,46 L76,62 Q76,66 72,66 L36,66 Q32,66 32,62 Z" />
+    <path android:fillColor="#07122B" android:pathData="M34,46 Q34,44 36,44 L72,44 Q74,44 74,46 L74,62 Q74,64 72,64 L36,64 Q34,64 34,62 Z" />
+    <!-- Pixel eyes -->
+    <path android:fillColor="#D9F99D" android:pathData="M40,49 L49,49 L49,58 L40,58 Z M59,49 L68,49 L68,58 L59,58 Z" />
+    <path android:fillColor="#07122B" android:pathData="M44,52 L46.5,52 L46.5,56 L44,56 Z M63,52 L65.5,52 L65.5,56 L63,56 Z" />
+    <!-- Digital voice bars -->
+    <path android:fillColor="#38BDF8" android:pathData="M43,60 L45,60 L45,62 L43,62 Z" />
+    <path android:fillColor="#5EEAD4" android:pathData="M47,59 L49,59 L49,62.5 L47,62.5 Z" />
+    <path android:fillColor="#D9F99D" android:pathData="M51.5,58.5 L54.5,58.5 L54.5,62.5 L51.5,62.5 Z" />
+    <path android:fillColor="#5EEAD4" android:pathData="M57,59 L59,59 L59,62.5 L57,62.5 Z" />
+    <!-- Jaw fasteners -->
+    <path android:fillColor="#93C5FD" android:pathData="M45,69 L48.5,69 L48.5,72.5 L45,72.5 Z M59.5,69 L63,69 L63,72.5 L59.5,72.5 Z" />
+</vector>
