@@ -1,6 +1,7 @@
 # ForOauth release hardening rules (R8 full mode)
 -keep class ai.foroauth.mobile.ForOauthApp { *; }
 -keep class ai.foroauth.mobile.MainActivity { *; }
+-keep class ai.foroauth.mobile.StreamKeepAliveService { *; }
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 -repackageclasses 'c'

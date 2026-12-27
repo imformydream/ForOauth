@@ -10,6 +10,8 @@ import android.os.ParcelFileDescriptor;
 import android.util.Base64;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -32,9 +34,9 @@ import ai.foroauth.mobile.AppModels.ImageAttachment;
 
 /** Native extractors for PDF, DOCX, XLSX, PPTX, ODF, EPUB, RTF and UTF-8 text/code. No network or heavyweight SDK required. */
 public final class DocumentExtractor {
-    private static final int MAX_CHARS = 200000;
-    private static final int MAX_XML_BYTES = 8 * 1024 * 1024;
-    private static final int MAX_PDF_PAGES = 3;
+    private static final int MAX_CHARS = Integer.MAX_VALUE;
+    private static final int MAX_XML_BYTES = 64 * 1024 * 1024;
+    
     private static final int MAX_PDF_DIM = 2200;
 
     public static final class Result {
@@ -70,10 +72,10 @@ public final class DocumentExtractor {
             String body = extractEpub(context, uri); out.document = new DocumentAttachment(name, "application/epub+zip", limit("=== EPUB: " + name + " ===\n" + body)); return out;
         }
         if (lower.endsWith(".rtf") || m.contains("rtf")) {
-            String body = extractRtf(readBytes(context, uri, 2000000)); out.document = new DocumentAttachment(name, "application/rtf", limit(body)); return out;
+            String body = extractRtf(readBytes(context, uri, 64_000_000)); out.document = new DocumentAttachment(name, "application/rtf", limit(body)); return out;
         }
         if (isTextLike(name, m)) {
-            byte[] raw = readBytes(context, uri, 800000); for (byte b : raw) if (b == 0) throw new Exception("바이너리 파일 형식은 지원하지 않습니다: " + name);
+            byte[] raw = readBytes(context, uri, 64_000_000); for (byte b : raw) if (b == 0) throw new Exception("바이너리 파일 형식은 지원하지 않습니다: " + name);
             String text = new String(raw, StandardCharsets.UTF_8).replace("\uFEFF", ""); out.document = new DocumentAttachment(name, m.isEmpty() ? "text/plain" : m, limit(text)); return out;
         }
         throw new Exception("지원하지 않는 파일 형식: " + name + " · 지원: PDF, DOCX, XLSX, PPTX, ODT/ODS/ODP, EPUB, RTF, TXT/MD/CSV/JSON/XML/YAML/코드, 이미지");
@@ -104,7 +106,9 @@ public final class DocumentExtractor {
         PdfRenderer renderer = null; int totalPages = 0;
         try {
             renderer = new PdfRenderer(pfd); int total = renderer.getPageCount(); totalPages = total; if (total <= 0) throw new Exception("빈 PDF 파일입니다.");
-            int count = Math.min(total, MAX_PDF_PAGES);
+            int count = total;
+            File pageDir = new File(context.getFilesDir(), "pdf_pages/" + java.util.UUID.randomUUID().toString());
+            if (!pageDir.exists() && !pageDir.mkdirs()) throw new Exception("PDF 페이지 저장 폴더를 만들지 못했습니다.");
             for (int i = 0; i < count; i++) {
                 PdfRenderer.Page page = renderer.openPage(i);
                 try {
@@ -112,12 +116,28 @@ public final class DocumentExtractor {
                     int pct = Math.min(270, Math.max(100, (int) Math.round(MAX_PDF_DIM * 100.0 / Math.max(pw, ph))));
                     int bw = Math.max(1, pw * pct / 100), bh = Math.max(1, ph * pct / 100);
                     Bitmap bm = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888); bm.eraseColor(Color.WHITE);
-                    try { page.render(bm, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY); ByteArrayOutputStream jpg = new ByteArrayOutputStream(); bm.compress(Bitmap.CompressFormat.JPEG, 88, jpg); ImageAttachment pageImage = new ImageAttachment("image/jpeg", Base64.encodeToString(jpg.toByteArray(), Base64.NO_WRAP)); out.images.add(pageImage); out.pages.add(pageImage); }
+                    try {
+                        page.render(bm, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                        File pageFile = new File(pageDir, String.format(Locale.ROOT, "%04d.jpg", i + 1));
+                        File previewFile = new File(pageDir, String.format(Locale.ROOT, "view-%04d.jpg", i + 1));
+                        FileOutputStream fos = new FileOutputStream(previewFile);
+                        try { if (!bm.compress(Bitmap.CompressFormat.JPEG, 84, fos)) throw new Exception("PDF 페이지 미리보기 인코딩에 실패했습니다."); fos.flush(); } finally { fos.close(); }
+                        if (previewFile.length() <= 0) throw new Exception("PDF 페이지 미리보기 파일이 비어 있습니다.");
+                        int transportMax = 1280; float ts = Math.min(1f, transportMax / (float) Math.max(bw, bh));
+                        int tw = Math.max(1, Math.round(bw * ts)), th = Math.max(1, Math.round(bh * ts));
+                        Bitmap transport = ts < 1f ? Bitmap.createScaledBitmap(bm, tw, th, true) : bm;
+                        try {
+                            FileOutputStream tf = new FileOutputStream(pageFile);
+                            try { if (!transport.compress(Bitmap.CompressFormat.JPEG, 60, tf)) throw new Exception("PDF 전송용 페이지 인코딩에 실패했습니다."); tf.flush(); } finally { tf.close(); }
+                        } finally { if (transport != bm) transport.recycle(); }
+                        if (pageFile.length() <= 0) throw new Exception("PDF 전송용 페이지 파일이 비어 있습니다.");
+                        ImageAttachment pageImage = new ImageAttachment("image/jpeg", "", true); pageImage.filePath = pageFile.getAbsolutePath(); pageImage.previewPath = previewFile.getAbsolutePath(); out.images.add(pageImage); out.pages.add(pageImage);
+                    }
                     finally { bm.recycle(); }
                 } finally { page.close(); }
             }
         } finally { if (renderer != null) renderer.close(); pfd.close(); }
-        if (out.images.isEmpty()) throw new Exception("PDF 페이지를 이미지로 변환하지 못했습니다.");
+        if (out.pages.isEmpty()) throw new Exception("PDF 페이지를 이미지로 변환하지 못했습니다.");
         String extracted = "";
         try {
             PDFBoxResourceLoader.init(context.getApplicationContext());
@@ -130,9 +150,9 @@ public final class DocumentExtractor {
         } catch (Throwable ignored) { extracted = ""; }
         out.hasExtractedText = extracted != null && extracted.trim().length() > 0;
         StringBuilder body = new StringBuilder();
-        body.append("[PDF ").append(name).append(": 전체 ").append(totalPages).append("페이지 중 ").append(out.images.size()).append("페이지를 고해상도 이미지로 첨부했습니다.]");
+        body.append("[PDF 문서 첨부: ").append(name).append(" · 전체 ").append(totalPages).append("페이지]");
         if (out.hasExtractedText) body.append("\n[PDF 텍스트 레이어 추출 결과]\n").append(extracted).append("\n[추출 텍스트 끝]");
-        else body.append("\n(스캔 이미지 PDF이거나 텍스트 레이어가 없어 페이지 이미지를 직접 확인해야 합니다.)");
+        else body.append("\n(이 PDF에는 추출 가능한 텍스트 레이어가 없습니다. 스캔 이미지 PDF는 페이지 이미지가 모델에 자동 전송되지 않으므로 내용을 읽게 하려면 OCR 텍스트를 함께 제공해야 합니다. 페이지 미리보기는 첨부 문서를 탭해 기기에서 확인할 수 있습니다.)");
         out.document = new DocumentAttachment(name, "application/pdf", limit(body.toString()));
     }
 

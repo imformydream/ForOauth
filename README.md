@@ -4,6 +4,10 @@
 
 ![ForOauth](docs/forge-banner.png)
 
+[![Android CI](https://github.com/imformydream/ForOauth/actions/workflows/android-ci.yml/badge.svg)](https://github.com/imformydream/ForOauth/actions/workflows/android-ci.yml) [![Latest release](https://img.shields.io/github/v/release/imformydream/ForOauth)](https://github.com/imformydream/ForOauth/releases/latest) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+![ForOauth actual app screens](docs/demo.gif)
+
 > 독립적인 커뮤니티 오픈소스 프로젝트이며 각 AI 제공자와 제휴·공식 인증 관계가 없습니다.
 
 ## 한국어
@@ -85,7 +89,7 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 
 ### 설치
 
-1. [Releases](../../releases)에서 `ForOauth-1.3.4.apk` 다운로드
+1. [Releases](../../releases)에서 `ForOauth-1.4.4.apk` 다운로드
 2. Android 8.0(API 26) 이상 기기에 설치
 3. 상단 제공자 영역을 탭해 OAuth 또는 API 키로 제공자 연결
 4. 백그라운드 응답 알림을 받으려면 Android 알림 권한 허용
@@ -96,7 +100,7 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 122 -VersionName '1.3.4'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 127 -VersionName '1.4.4'
 ```
 
 서명키와 비밀번호는 저장소에 포함되지 않습니다.
@@ -108,7 +112,7 @@ $env:FOROAUTH_KEY_PASSWORD = '...'
 $env:FOROAUTH_KEY_ALIAS = 'upload'
 ```
 
-### 이번 버전 `1.3.4` 변경 사항
+### 이번 버전 `1.4.4` 변경 사항`n`n**릴리스·공개 품질**`n`n- 전용 ForOauth 릴리스 서명키로 새로 서명하고 APK 서명 블록·인증서의 옛 개발 별칭 제거`n- OpenRouter Referer를 실제 GitHub 저장소 URL로 교체`n- 대용량 PDF 안정화: 페이지를 Base64로 메모리에 동시 보관하지 않고 앱 전용 JPEG 파일로 한 장씩 저장`n- PDF 문서 뷰어를 페이지 1장씩 읽고 이전 비트맵을 재활용하는 방식으로 변경`n- PDF 내부 전송 이미지는 문서 페이지에 한 번만 저장하고 불러올 때 복원해 중복 저장 감소`n- `JAVA_HOME`·`ANDROID_SDK_ROOT` 환경변수와 자동 PDFBox 의존성 다운로드를 지원해 공개 소스만으로 CI 빌드 가능`n- Windows GitHub Actions CI에서 APK/AAB 빌드·체크섬 생성, 보안·기여·이슈·PR 문서와 데모 GIF 추가
 
 **알림·백그라운드 응답**
 
@@ -141,7 +145,7 @@ $env:FOROAUTH_KEY_ALIAS = 'upload'
 
 - Application ID `ai.foroauth.mobile`
 - Java 패키지 `ai.foroauth.mobile`
-- `versionName 1.3.4`, `versionCode 122`
+- `versionName 1.4.4`, `versionCode 127`
 - `minSdk 26`, `targetSdk 35`
 - MIT License
 
@@ -192,7 +196,7 @@ Captured from the release APK running on a clean Android 13 emulator. No account
 - DOCX, XLSX, PPTX, ODF, EPUB, RTF, text and code extraction
 - Tap an attached document to read its extracted text or rendered PDF pages
 
-**Markdown**
+**로딩 표시**`n`n- PDF·문서 여러 개를 선택하면 첨부 영역에 회전하는 진행 스피너와 `PDF·문서 불러오는 중…`, 처리 파일 수를 표시`n- 처리 중에는 입력창 안내가 로딩 상태로 바뀌고 전송·첨부 버튼이 비활성화`n`n**Markdown**
 
 - Headings, bold, italic, strikethrough, inline code, fenced code blocks and copy button
 - Bullet, numbered and task lists, blockquotes, horizontal rules and links
@@ -225,13 +229,21 @@ Captured from the release APK running on a clean Android 13 emulator. No account
 
 ### Install
 
-Download `ForOauth-1.3.4.apk` from [Releases](../../releases), install on Android 8.0 (API 26) or later, then choose a provider at the top of the home screen.
+Download `ForOauth-1.4.4.apk` from [Releases](../../releases), install on Android 8.0 (API 26) or later, then choose a provider at the top of the home screen.
 
 ### Build and package
 
 Requirements: Windows PowerShell, JDK 17, Android SDK build-tools 35.0.0 and platform `android-35`. See the Korean build section for commands and signing environment variables. Signing keys and passwords are not included in the repository.
 
-### What changed in `1.3.4`
+### What changed in `1.4.4`
+
+**Release and repository quality**
+
+- Re-signed with a dedicated ForOauth release key; old development alias removed from signing block and certificate DN
+- OpenRouter Referer now points to the project GitHub repository
+- Large PDF stability: pages are rendered into app-private JPEG files one at a time instead of retaining every page as Base64 in memory`n- Document viewer reads one page at a time and recycles the previous bitmap`n- PDF internal vision images are stored once with the owning document and reconstructed on load
+- Build scripts honor JAVA_HOME, ANDROID_SDK_ROOT/ANDROID_HOME and fetch PDFBox-Android classes when absent
+- Added Windows GitHub Actions CI for APK/AAB builds and checksums, security/contribution/issue/PR docs, and a demo GIF made from real captures
 
 **Notifications and background responses**
 
@@ -264,7 +276,7 @@ Requirements: Windows PowerShell, JDK 17, Android SDK build-tools 35.0.0 and pla
 
 - Application ID `ai.foroauth.mobile`
 - Java package: `ai.foroauth.mobile`
-- Version: `1.3.4` (versionCode `121`)
+- Version: `1.4.4` (versionCode `121`)
 - minSdk `26`, targetSdk `35`
 - License: MIT
 

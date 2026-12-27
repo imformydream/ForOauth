@@ -16,8 +16,8 @@ import ai.foroauth.mobile.AppModels.ImageAttachment;
 
 /** Picks gallery images, applies EXIF rotation, bounds memory and compresses for multimodal transport. */
 public final class ImageSupport {
-    private static final int MAX_DIM = 1280;
-    private static final int MAX_ENCODED_BYTES = 1500000;
+    private static final int MAX_DIM = 2048;
+    private static final int MAX_ENCODED_BYTES = 6_000_000;
     private ImageSupport() {}
 
     public static ImageAttachment load(Context context, Uri uri) throws Exception {
@@ -53,7 +53,7 @@ public final class ImageSupport {
             Bitmap out = needsTransform ? Bitmap.createBitmap(bitmap, 0, 0, w, h, matrix, true) : bitmap;
             if (out != bitmap) bitmap.recycle();
             try {
-                for (int quality : new int[]{82, 70, 58}) {
+                for (int quality : new int[]{88, 80, 72, 62, 54}) {
                     ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                     if (!out.compress(Bitmap.CompressFormat.JPEG, quality, bytes)) throw new Exception("JPEG 인코딩에 실패했습니다.");
                     if (bytes.size() <= MAX_ENCODED_BYTES) return new ImageAttachment("image/jpeg", Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP));
@@ -65,7 +65,8 @@ public final class ImageSupport {
 
     public static Bitmap preview(ImageAttachment image, int maxDim) {
         try {
-            byte[] raw = Base64.decode(image.base64, Base64.DEFAULT);
+            String sourcePath = image.previewPath != null && !image.previewPath.isEmpty() && new java.io.File(image.previewPath).isFile() ? image.previewPath : image.filePath;
+            byte[] raw = (sourcePath != null && !sourcePath.isEmpty() && new java.io.File(sourcePath).isFile()) ? java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(sourcePath)) : Base64.decode(image.base64, Base64.DEFAULT);
             BitmapFactory.Options bounds = new BitmapFactory.Options(); bounds.inJustDecodeBounds = true; BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
             int sample = 1; while (Math.max(bounds.outWidth, bounds.outHeight) / sample > maxDim * 2) sample *= 2;
             BitmapFactory.Options opts = new BitmapFactory.Options(); opts.inSampleSize = sample;

@@ -8,11 +8,12 @@ function Get-SingleChild([string]$parent, [string]$filter, [string]$what) {
     return $items[0]
 }
 
-$jdk = Get-SingleChild (Join-Path $project 'tools\jdk') 'jdk-*' 'JDK'
-$sdk = Join-Path $project 'tools\android-sdk'
+$sdk = if (-not [string]::IsNullOrWhiteSpace($env:ANDROID_SDK_ROOT)) { $env:ANDROID_SDK_ROOT } elseif (-not [string]::IsNullOrWhiteSpace($env:ANDROID_HOME)) { $env:ANDROID_HOME } else { Join-Path $project 'tools\android-sdk' }
+if (-not [string]::IsNullOrWhiteSpace($env:JAVA_HOME)) { $jdk = Get-Item -LiteralPath $env:JAVA_HOME } else { $jdk = Get-SingleChild (Join-Path $project 'tools\jdk') 'jdk-*' 'JDK' }
 $androidJar = Join-Path $sdk 'platforms\android-35\android.jar'
 $buildTools = Join-Path $sdk 'build-tools\35.0.0'
 if (-not (Test-Path -LiteralPath $androidJar)) { throw "Missing android.jar: $androidJar" }
+if ($DebugSeed -and -not (Test-Path -LiteralPath (Join-Path $project 'app\src-debug'))) { throw 'Debug source set is not included in the public repository.' }
 
 $env:JAVA_HOME = $jdk.FullName
 $env:Path = "$($jdk.FullName)\bin;$buildTools;$env:Path"
@@ -27,6 +28,15 @@ $apksigner = Join-Path $buildTools 'apksigner.bat'
 
 $appDir = Join-Path $project 'app'
 $pdfboxJar = Join-Path $project 'tools\pdfbox-android.jar'
+if (-not (Test-Path -LiteralPath $pdfboxJar)) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $project 'tools') | Out-Null
+    $aarPath = Join-Path $project 'tools\pdfbox-android-2.0.27.0.aar'
+    $extractDir = Join-Path $project 'tools\pdfbox-aar'
+    if (-not (Test-Path -LiteralPath $aarPath)) { Invoke-WebRequest -UseBasicParsing -Uri 'https://repo1.maven.org/maven2/com/tom-roush/pdfbox-android/2.0.27.0/pdfbox-android-2.0.27.0.aar' -OutFile $aarPath }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    if (-not (Test-Path -LiteralPath (Join-Path $extractDir 'classes.jar'))) { [System.IO.Compression.ZipFile]::ExtractToDirectory($aarPath, $extractDir) }
+    Copy-Item -LiteralPath (Join-Path $extractDir 'classes.jar') -Destination $pdfboxJar -Force
+}
 $buildName = if ($DebugSeed) { 'build-debug' } else { 'build' }
 $buildDir = [IO.Path]::GetFullPath((Join-Path $project $buildName))
 $allowedBuildRoot = [IO.Path]::GetFullPath($project).TrimEnd('\') + '\' + $buildName
@@ -56,7 +66,7 @@ if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile failed' }
 
 Write-Host '[2/7] Linking manifest and resources'
 $resApk = Join-Path $buildDir 'resources.apk'
-& $aapt2 link -o $resApk --manifest $manifestPath -I $androidJar --java (Join-Path $buildDir 'gen') --min-sdk-version 26 --target-sdk-version 35 --version-code 117 --version-name 1.2.1 --auto-add-overlay -A (Join-Path $appDir 'assets') $resZip
+& $aapt2 link -o $resApk --manifest $manifestPath -I $androidJar --java (Join-Path $buildDir 'gen') --min-sdk-version 26 --target-sdk-version 35 --version-code 127 --version-name 1.4.4 --auto-add-overlay -A (Join-Path $appDir 'assets') $resZip
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 Write-Host '[3/7] Compiling Java'

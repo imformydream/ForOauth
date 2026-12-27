@@ -252,13 +252,14 @@ public final class AccountStore {
                 if (m.images != null && !m.images.isEmpty()) {
                     JSONArray imgs = new JSONArray();
                     for (AppModels.ImageAttachment img : m.images) {
+                        if (img.internal) continue; // Stored once under the owning document's pages; reconstructed on load.
                         JSONObject io = new JSONObject(); io.put("mime", img.mime); io.put("base64", img.base64); imgs.put(io);
                     }
                     o.put("images", imgs);
                 }
                 if (m.documents != null && !m.documents.isEmpty()) {
                     JSONArray docs = new JSONArray();
-                    for (AppModels.DocumentAttachment doc : m.documents) { JSONObject jo = new JSONObject(); jo.put("name", doc.name); jo.put("mime", doc.mime); jo.put("text", doc.text); if (doc.pages != null && !doc.pages.isEmpty()) { JSONArray pg = new JSONArray(); for (AppModels.ImageAttachment p : doc.pages) { JSONObject po = new JSONObject(); po.put("mime", p.mime); po.put("base64", p.base64); pg.put(po); } jo.put("pages", pg); } docs.put(jo); }
+                    for (AppModels.DocumentAttachment doc : m.documents) { JSONObject jo = new JSONObject(); jo.put("name", doc.name); jo.put("mime", doc.mime); jo.put("text", doc.text); if (doc.pages != null && !doc.pages.isEmpty()) { JSONArray pg = new JSONArray(); for (AppModels.ImageAttachment p : doc.pages) { JSONObject po = new JSONObject(); po.put("mime", p.mime); if (p.hasFile()) { po.put("file", p.filePath); if (p.previewPath != null && !p.previewPath.isEmpty()) po.put("preview", p.previewPath); } else po.put("base64", p.base64 == null ? "" : p.base64); pg.put(po); } jo.put("pages", pg); } docs.put(jo); }
                     o.put("documents", docs);
                 }
                 arr.put(o);
@@ -285,12 +286,12 @@ public final class AccountStore {
                 if (imgs != null && "user".equals(role)) for (int j = 0; j < imgs.length(); j++) {
                     JSONObject io = imgs.optJSONObject(j); if (io == null) continue;
                     String mime = io.optString("mime", "image/jpeg"), data = io.optString("base64", "");
-                    if (!data.isEmpty()) msg.images.add(new AppModels.ImageAttachment(mime, data));
+                    if (!data.isEmpty()) msg.images.add(new AppModels.ImageAttachment(mime, data, io.optBoolean("internal", false)));
                 }
                 JSONArray docs = o.optJSONArray("documents");
                 if (docs != null && "user".equals(role)) for (int j = 0; j < docs.length(); j++) {
                     JSONObject jo = docs.optJSONObject(j); if (jo == null) continue;
-                    String text = jo.optString("text", ""); if (!text.isEmpty()) { AppModels.DocumentAttachment doc = new AppModels.DocumentAttachment(jo.optString("name", "document.txt"), jo.optString("mime", "text/plain"), text); JSONArray pg = jo.optJSONArray("pages"); if (pg != null) for (int k = 0; k < pg.length(); k++) { JSONObject po = pg.optJSONObject(k); if (po != null) { String pd = po.optString("base64", ""); if (!pd.isEmpty()) doc.pages.add(new AppModels.ImageAttachment(po.optString("mime", "image/jpeg"), pd)); } } msg.documents.add(doc); }
+                    String text = jo.optString("text", ""); if (!text.isEmpty()) { AppModels.DocumentAttachment doc = new AppModels.DocumentAttachment(jo.optString("name", "document.txt"), jo.optString("mime", "text/plain"), text); JSONArray pg = jo.optJSONArray("pages"); if (pg != null) for (int k = 0; k < pg.length(); k++) { JSONObject po = pg.optJSONObject(k); if (po != null) { String pd = po.optString("base64", ""); String pf = po.optString("file", ""); if (!pf.isEmpty() && new java.io.File(pf).isFile()) { AppModels.ImageAttachment internalPage = new AppModels.ImageAttachment(po.optString("mime", "image/jpeg"), "", true); internalPage.filePath = pf; internalPage.previewPath = po.optString("preview", ""); doc.pages.add(internalPage); msg.images.add(internalPage); } else if (!pd.isEmpty()) { AppModels.ImageAttachment internalPage = new AppModels.ImageAttachment(po.optString("mime", "image/jpeg"), pd, true); doc.pages.add(internalPage); msg.images.add(internalPage); } } } msg.documents.add(doc); }
                 }
                 out.add(msg);
             }

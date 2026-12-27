@@ -129,7 +129,7 @@ public final class OpenRouterApi {
     private static Map<String,String> auth(String key) {
         Map<String,String> h = new LinkedHashMap<>();
         h.put("Authorization", "Bearer " + key);
-        h.put("HTTP-Referer", "https://foroauth.app");
+        h.put("HTTP-Referer", "https://github.com/imformydream/ForOauth");
         h.put("X-Title", "ModuuiAI");
         return h;
     }

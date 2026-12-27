@@ -1,10 +1,10 @@
 param([int]$VersionCode = 22, [string]$VersionName = '1.15.0')
 $ErrorActionPreference = 'Stop'
 $project = $PSScriptRoot
-$jdk = (Get-ChildItem -LiteralPath (Join-Path $project 'tools\jdk') -Directory | Select-Object -First 1).FullName
+$jdk = if (-not [string]::IsNullOrWhiteSpace($env:JAVA_HOME)) { $env:JAVA_HOME } else { (Get-ChildItem -LiteralPath (Join-Path $project 'tools\jdk') -Directory | Select-Object -First 1).FullName }
 $java = Join-Path $jdk 'bin\java.exe'
 $jarsigner = Join-Path $jdk 'bin\jarsigner.exe'
-$sdk = Join-Path $project 'tools\android-sdk'
+$sdk = if (-not [string]::IsNullOrWhiteSpace($env:ANDROID_SDK_ROOT)) { $env:ANDROID_SDK_ROOT } elseif (-not [string]::IsNullOrWhiteSpace($env:ANDROID_HOME)) { $env:ANDROID_HOME } else { Join-Path $project 'tools\android-sdk' }
 $aapt2 = Join-Path $sdk 'build-tools\35.0.0\aapt2.exe'
 $androidJar = Join-Path $sdk 'platforms\android-35\android.jar'
 $bt = Join-Path $project 'tools\bundletool-all-1.18.2.jar'

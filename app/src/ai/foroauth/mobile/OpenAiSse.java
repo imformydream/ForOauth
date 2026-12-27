@@ -12,7 +12,7 @@ public final class OpenAiSse {
 
     public static void streamChat(String url, Map<String, String> headers, JSONObject requestBody,
                                   StreamControl control, StreamControl.Sink sink) throws Exception {
-        HttpURLConnection connection = Sse.openPost(url, headers, requestBody.toString(), control, "채팅 스트림");
+        HttpURLConnection connection = Sse.openJsonPost(url, headers, requestBody, control, "채팅 스트림");
         try {
             Sse.consume(connection.getInputStream(), control, new Sse.Handler() {
                 @Override

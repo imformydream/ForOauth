@@ -497,7 +497,7 @@ public final class OpenCodeApi {
         JSONArray messages = new JSONArray();
         for (ChatMessage m : history) {
             if ("assistant".equals(m.role) && m.content.isEmpty()) continue;
-            JSONObject msg = ImagePayloads.openAiMessage(m);
+            JSONObject msg = ImagePayloads.openAiMessage(m, true);
             if ("assistant".equals(m.role) && m.reasoning != null && !m.reasoning.isEmpty()) {
                 msg.put("reasoning_content", m.reasoning);
             }
@@ -524,11 +524,11 @@ public final class OpenCodeApi {
         JSONArray input = new JSONArray();
         for (ChatMessage m : history) {
             if ("assistant".equals(m.role) && m.content.isEmpty()) continue;
-            input.put(ImagePayloads.responsesMessage(m));
+            input.put(ImagePayloads.responsesMessage(m, true));
         }
         body.put("input", input);
         Map<String, String> headers = openAiHeaders(token, orgId, conversationId);
-        HttpURLConnection connection = Sse.openPost(ORIGIN + "/inference/go/openai/v1/responses", headers, body.toString(), control, "OpenCode 응답 스트림");
+        HttpURLConnection connection = Sse.openJsonPost(ORIGIN + "/inference/go/openai/v1/responses", headers, body, control, "OpenCode 응답 스트림");
         final boolean[] emitted = {false};
         try {
             Sse.consume(connection.getInputStream(), control, new Sse.Handler() {
@@ -622,7 +622,7 @@ public final class OpenCodeApi {
         JSONArray messages = new JSONArray();
         for (ChatMessage m : history) {
             if ("assistant".equals(m.role) && m.content.isEmpty()) continue;
-            messages.put(ImagePayloads.anthropicMessage(m));
+            messages.put(ImagePayloads.anthropicMessage(m, true));
         }
         body.put("messages", messages);
         Map<String, String> headers = new LinkedHashMap<>();
@@ -634,7 +634,7 @@ public final class OpenCodeApi {
         headers.put("x-opencode-client", CLIENT_TAG);
         headers.put("x-opencode-request", UUID.randomUUID().toString());
         headers.put("x-opencode-session", conversationId);
-        HttpURLConnection connection = Sse.openPost(ORIGIN + "/inference/go/anthropic/v1/messages", headers, body.toString(), control, "OpenCode Claude 스트림");
+        HttpURLConnection connection = Sse.openJsonPost(ORIGIN + "/inference/go/anthropic/v1/messages", headers, body, control, "OpenCode Claude 스트림");
         try {
             Sse.consume(connection.getInputStream(), control, new Sse.Handler() {
                 @Override

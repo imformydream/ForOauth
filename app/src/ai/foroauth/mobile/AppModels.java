@@ -1,5 +1,7 @@
 package ai.foroauth.mobile;
 
+import android.util.Base64;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -74,8 +76,19 @@ public final class AppModels {
         public String mime = "image/jpeg";
         public String base64 = "";
         public ImageAttachment() {}
+        public boolean internal = false;
+        public String filePath = "";
+        public String previewPath = "";
         public ImageAttachment(String mime, String base64) { this.mime = mime; this.base64 = base64; }
-        public String dataUri() { return "data:" + mime + ";base64," + base64; }
+        public ImageAttachment(String mime, String base64, boolean internal) { this.mime = mime; this.base64 = base64; this.internal = internal; }
+        public boolean hasFile() { return filePath != null && !filePath.isEmpty(); }
+        public String encoded() {
+            if (base64 != null && !base64.isEmpty()) return base64;
+            if (!hasFile()) return "";
+            try { byte[] raw = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(filePath)); return Base64.encodeToString(raw, Base64.NO_WRAP); }
+            catch (Throwable t) { return ""; }
+        }
+        public String dataUri() { String payload = encoded(); return "data:" + mime + ";base64," + payload; }
     }
 
     public static final class DocumentAttachment {

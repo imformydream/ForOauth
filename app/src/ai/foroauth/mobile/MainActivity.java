@@ -124,14 +124,32 @@ public class MainActivity extends Activity {
     private final List<ImageAttachment> pendingImages = new ArrayList<>();
     private final List<DocumentAttachment> pendingDocs = new ArrayList<>();
     private Uri pendingCameraUri;
-    private static final int MAX_ATTACHMENTS = 3;
-    private static final int MAX_DOCS = 3;
-    private static final int MAX_DOC_CHARS = 200000;
+    private static final int MAX_ATTACHMENTS = 24;
+    private static final int MAX_DOCS = 24;
+    private static final int MAX_DOC_CHARS = Integer.MAX_VALUE;
     private static final int REQ_PICK_IMAGES = 7101;
     private static final int REQ_TAKE_PHOTO = 7102;
     private static final int REQ_PICK_FILES = 7103;
     private static final int REQ_VOICE_INPUT = 7104;
     private boolean imageProcessing;
+    private volatile String processingTitle = "";
+    private volatile String processingSub = "";
+
+    private void startProcessing(String title, String sub) {
+        processingTitle = title == null ? "첨부 처리 중…" : title;
+        processingSub = sub == null ? "" : sub;
+        imageProcessing = true;
+        updateAttachmentsStrip();
+        updateComposer();
+    }
+
+    private void finishProcessing() {
+        imageProcessing = false;
+        processingTitle = "";
+        processingSub = "";
+        updateAttachmentsStrip();
+        updateComposer();
+    }
     private TextView newChatButton;
     private TextView historyButton;
     private String currentConversationId = "";
@@ -170,6 +188,7 @@ public class MainActivity extends Activity {
     private StreamBuffer activeBuffer;
     private String activeProvider;
     private boolean notifGuideShown = false;
+    private volatile boolean activityVisible = false;
     private TextView scrollBottomButton;
     private final AtomicBoolean paintPosted = new AtomicBoolean(false);
     private boolean streamAutoFollow = true;
@@ -261,35 +280,49 @@ public class MainActivity extends Activity {
         renderConversation();
         refreshModels(P_CORAL, false);
         refreshModels(P_OPENCODE, false);
+        syncKeepAliveIdle();
+    }
+
+    private void syncKeepAliveIdle() {
+        if (prefs != null && prefs.getBoolean("bg_keepalive_v2", true)) StreamKeepAliveService.startIdle(this, providerTitle(currentProvider));
+        else StreamKeepAliveService.stop(this);
+    }
+
+    private String keepAliveDiagnostics() {
+        boolean granted = android.os.Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        String enabled = "예"; String channel = "없음";
+        try { android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class); if (nm != null) { enabled = nm.areNotificationsEnabled() ? "예" : "아니오"; android.app.NotificationChannel ch = nm.getNotificationChannel("foroauth_stream_v2"); if (ch != null) channel = ch.getImportance() == 0 ? "차단됨" : "중요도 " + ch.getImportance(); } } catch (Throwable ignored) {}
+        String err = StreamKeepAliveService.lastError; return "상태: " + StreamKeepAliveService.stateDescription + "\n알림 권한: " + (granted ? "허용" : "필요") + " · 시스템 알림: " + enabled + " · 채널: " + channel + (err == null || err.isEmpty() ? "" : "\n마지막 오류: " + err);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        activityVisible = true;
+        if (!streaming) syncKeepAliveIdle();
+    }
+
+    @Override protected void onPause() {
+        activityVisible = false;
+        if (!streaming) StreamKeepAliveService.stop(this);
+        super.onPause();
     }
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
         if (streaming) {
-            if (prefs.getBoolean("bg_keepalive_v2", true)) { moveTaskToBack(true); return; }
-            new AlertDialog.Builder(this)
-                .setTitle("백그라운드에서 응답을 계속할까요?")
-                .setMessage("지금 나가면 이 응답이 중단될 수 있습니다. 백그라운드에서 계속하려면 진행 상태 알림이 있는 포그라운드 서비스를 켭니다. 알림에는 대화 내용이 표시되지 않습니다.")
-                .setPositiveButton("백그라운드로 계속", new DialogInterface.OnClickListener() { @Override public void onClick(DialogInterface d, int w) {
-                    prefs.edit().putBoolean("bg_keepalive_v2", true).putBoolean("bg_keepalive_asked", true).apply();
-                    StreamKeepAliveService.start(MainActivity.this, providerTitle(activeProvider == null ? currentProvider : activeProvider) + " 응답 생성 중", "앱을 나가도 진행 중인 응답이 계속됩니다.");
-                    requestNotificationPermissionIfNeeded();
-                    moveTaskToBack(true);
-                }})
-                .setNegativeButton("앱에 머물기", null).show();
-            return;
+            toast("앱을 닫아 백그라운드 작업을 중지합니다.");
+            if (activeControl != null) activeControl.cancel();
         }
         super.onBackPressed();
     }
-
     @Override
     protected void onDestroy() {
         if (isFinishing()) {
-            if (!streaming) {
-                if (activeControl != null) activeControl.cancel();
-                StreamKeepAliveService.stop(this);
-                historyIo.shutdown();
-            }
+            activityVisible = false;
+            StreamKeepAliveService.stopCallback = null;
+            StreamKeepAliveService.stop(this);
+            if (activeControl != null) activeControl.cancel();
+            if (!streaming) historyIo.shutdown();
             if (activeHandoff != null) activeHandoff.close();
             if (activeOcLogin != null) activeOcLogin.cancelled = true;
             ocLoginGeneration++;
@@ -377,14 +410,14 @@ public class MainActivity extends Activity {
         final Uri uri = pendingCameraUri;
         if (resultCode != RESULT_OK) { cleanupCameraUri(); return; }
         if (uri != null) {
-            pendingCameraUri = null; imageProcessing = true; updateComposer();
+            pendingCameraUri = null; startProcessing("사진 준비 중…", "촬영한 이미지를 회전 보정하고 압축하는 중입니다");
             app.io.execute(new Runnable() { @Override public void run() {
                 ImageAttachment loaded = null; final String[] error = {null};
                 try { loaded = ImageSupport.load(MainActivity.this, uri); } catch (Throwable t) { error[0] = t.getMessage(); }
                 try { getContentResolver().delete(uri, null, null); } catch (Exception ignored) {}
                 final ImageAttachment result = loaded;
                 app.main.post(new Runnable() { @Override public void run() {
-                    imageProcessing = false;
+                    finishProcessing();
                     if (result != null && pendingImages.size() < MAX_ATTACHMENTS) pendingImages.add(result);
                     if (error[0] != null) toast(error[0]);
                     updateAttachmentsStrip(); updateComposer();
@@ -434,7 +467,7 @@ public class MainActivity extends Activity {
     private void processDocumentUris(final List<Uri> uris) {
         final int imageSlots = MAX_ATTACHMENTS - pendingImages.size(); final int docSlots = MAX_DOCS - pendingDocs.size();
         final boolean modelCanImage = activeSelected() != null && activeSelected().image;
-        imageProcessing = true; updateComposer();
+        startProcessing("PDF·문서 불러오는 중…", uris.size() + "개 파일 · 페이지 변환과 텍스트 추출 중");
         app.io.execute(new Runnable() { @Override public void run() {
             final List<ImageAttachment> loadedImages = new ArrayList<>(); final List<DocumentAttachment> loadedDocs = new ArrayList<>(); final StringBuilder errors = new StringBuilder();
             for (Uri uri : uris) {
@@ -454,11 +487,8 @@ public class MainActivity extends Activity {
                                 if (extracted.hasExtractedText) { extracted.images.clear(); }
                                 else { errors.append(errors.length() > 0 ? " / " : "").append("스캔 PDF는 이미지 입력을 지원하는 모델에서 첨부할 수 있습니다."); continue; }
                             }
-                            int available = imageSlots - loadedImages.size();
-                            int take = Math.min(available, extracted.images.size());
-                            if (modelCanImage && take <= 0) { errors.append(errors.length() > 0 ? " / " : "").append("PDF 페이지 이미지를 위한 첨부 공간이 부족합니다."); continue; }
-                            for (int pi = 0; pi < take; pi++) loadedImages.add(extracted.images.get(pi));
-                            if (take < extracted.images.size() && modelCanImage) extracted.document.text += "\n[첨부 공간 제한으로 " + take + "페이지까지만 이미지로 포함했습니다.]";
+                            // PDF pages are transport-only images for vision models. They never consume the visible photo limit and are hidden from bubbles.
+                            for (ImageAttachment pi : extracted.images) loadedImages.add(pi);
                             extracted.document.pages.addAll(extracted.pages);
                         }
                         loadedDocs.add(extracted.document);
@@ -466,8 +496,8 @@ public class MainActivity extends Activity {
                 } catch (Throwable t) { errors.append(errors.length() > 0 ? " / " : "").append(t.getMessage() == null ? "파일을 읽지 못했습니다." : t.getMessage()); }
             }
             app.main.post(new Runnable() { @Override public void run() {
-                imageProcessing = false;
-                int ai = Math.min(loadedImages.size(), MAX_ATTACHMENTS - pendingImages.size()); for (int i = 0; i < ai; i++) pendingImages.add(loadedImages.get(i));
+                finishProcessing();
+                int ai = Math.min(loadedImages.size(), MAX_ATTACHMENTS - pendingImages.size()); int addedImages = 0; for (int i = 0; i < loadedImages.size() && addedImages < ai; i++) { ImageAttachment img = loadedImages.get(i); if (!img.internal) { pendingImages.add(img); addedImages++; } }
                 int di = Math.min(loadedDocs.size(), MAX_DOCS - pendingDocs.size()); for (int i = 0; i < di; i++) pendingDocs.add(loadedDocs.get(i));
                 if (errors.length() > 0) toast(errors.toString()); updateAttachmentsStrip(); updateComposer();
             }});
@@ -539,7 +569,7 @@ public class MainActivity extends Activity {
         } else if (data.getData() != null) uris.add(data.getData());
         if (uris.isEmpty()) return;
         final int slots = MAX_ATTACHMENTS - pendingImages.size();
-        imageProcessing = true; updateComposer();
+        startProcessing("이미지 처리 중…", uris.size() + "개 사진을 회전 보정하고 압축하는 중");
         app.io.execute(new Runnable() { @Override public void run() {
             final List<ImageAttachment> loaded = new ArrayList<>(); final StringBuilder errors = new StringBuilder();
             for (int i = 0; i < uris.size() && loaded.size() < slots; i++) {
@@ -547,7 +577,7 @@ public class MainActivity extends Activity {
                 catch (Throwable t) { if (errors.length() > 0) errors.append(" / "); errors.append(t.getMessage() == null ? "이미지를 읽지 못했습니다." : t.getMessage()); }
             }
             app.main.post(new Runnable() { @Override public void run() {
-                imageProcessing = false;
+                finishProcessing();
                 int canAdd = Math.min(loaded.size(), MAX_ATTACHMENTS - pendingImages.size());
                 for (int i = 0; i < canAdd; i++) pendingImages.add(loaded.get(i));
                 if (canAdd < loaded.size() || uris.size() > slots) toast("이미지는 최대 " + MAX_ATTACHMENTS + "장까지 첨부할 수 있습니다.");
@@ -560,8 +590,19 @@ public class MainActivity extends Activity {
     private void updateAttachmentsStrip() {
         if (attachmentsRow == null || attachmentsScroll == null) return;
         attachmentsRow.removeAllViews();
-        if (pendingImages.isEmpty() && pendingDocs.isEmpty()) { attachmentsScroll.setVisibility(View.GONE); return; }
+        if (!imageProcessing && pendingImages.isEmpty() && pendingDocs.isEmpty()) { attachmentsScroll.setVisibility(View.GONE); return; }
         attachmentsScroll.setVisibility(View.VISIBLE);
+        if (imageProcessing) {
+            LinearLayout card = UiKit.row(this); card.setGravity(Gravity.CENTER_VERTICAL); card.setPadding(UiKit.dp(12), UiKit.dp(8), UiKit.dp(14), UiKit.dp(8)); card.setBackground(UiKit.roundedStroke(UiKit.SURFACE_2, UiKit.PRIMARY, 16f, 1.2f));
+            ProgressBar spinner = new ProgressBar(this); spinner.setIndeterminate(true); try { spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(UiKit.PRIMARY)); } catch (Throwable ignored) {}
+            card.addView(spinner, UiKit.lp(UiKit.dp(30), UiKit.dp(30)));
+            LinearLayout texts = UiKit.column(this); LinearLayout.LayoutParams textLp = UiKit.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); textLp.leftMargin = UiKit.dp(10);
+            texts.addView(UiKit.bold(this, processingTitle.isEmpty() ? "첨부 처리 중…" : processingTitle, 13.2f, UiKit.PRIMARY_INK));
+            if (!processingSub.isEmpty()) { TextView sub = UiKit.text(this, processingSub, 11.4f, UiKit.MUTED); sub.setSingleLine(true); texts.addView(sub); }
+            card.addView(texts, textLp);
+            attachmentsRow.addView(card, UiKit.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            attachmentsRow.setContentDescription(processingTitle + " " + processingSub);
+        }
         for (int i = 0; i < pendingImages.size(); i++) {
             final int index = i;
             final ImageAttachment attachment = pendingImages.get(i);
@@ -1372,14 +1413,16 @@ public class MainActivity extends Activity {
         }
         sendButton.setElevation(UiKit.dpF(3f));
         boolean hasContent = hasText || !pendingImages.isEmpty() || !pendingDocs.isEmpty();
-        sendButton.setEnabled(streaming || hasContent);
-        sendButton.setAlpha(streaming || hasContent ? 1f : 0.45f);
-        input.setEnabled(!streaming);
-        input.setAlpha(streaming ? 0.55f : 1f);
+        boolean canSend = !imageProcessing && hasContent;
+        sendButton.setEnabled(streaming || canSend);
+        sendButton.setAlpha(streaming || canSend ? 1f : 0.45f);
+        input.setEnabled(!streaming && !imageProcessing);
+        input.setAlpha(streaming || imageProcessing ? 0.55f : 1f);
+        if (!streaming) input.setHint(imageProcessing && !processingTitle.isEmpty() ? processingTitle : "메시지를 입력하세요…");
         if (attachButton != null) {
             boolean full = pendingImages.size() >= MAX_ATTACHMENTS && pendingDocs.size() >= MAX_DOCS;
             attachButton.setEnabled(!streaming && !imageProcessing && !full);
-            attachButton.setAlpha(streaming || full ? 0.4f : 1f);
+            attachButton.setAlpha(streaming || imageProcessing || full ? 0.4f : 1f);
             attachButton.setBackground(UiKit.ripple(UiKit.PAPER, 22f, UiKit.OUTLINE_STRONG, 1.5f, 0x336C4CE6));
         }
         if (modelPill != null) { modelPill.setEnabled(!streaming); modelPill.setAlpha(streaming ? 0.55f : 1f); }
@@ -1541,32 +1584,34 @@ public class MainActivity extends Activity {
         if (doc == null) return;
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         FrameLayout root = new FrameLayout(this); root.setBackgroundColor(0xFF0B1020);
-        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(0xFF0B1020);
-        if (doc.pages != null && !doc.pages.isEmpty()) {
-            LinearLayout pages = UiKit.column(this); pages.setPadding(UiKit.dp(8), UiKit.dp(64), UiKit.dp(8), UiKit.dp(56));
-            for (int i = 0; i < doc.pages.size(); i++) {
-                Bitmap bm = ImageSupport.preview(doc.pages.get(i), 2048);
-                ImageView page = new ImageView(this); page.setAdjustViewBounds(true); page.setScaleType(ImageView.ScaleType.FIT_CENTER); page.setBackgroundColor(Color.WHITE); page.setContentDescription("PDF " + (i + 1) + "페이지");
-                if (bm != null) page.setImageBitmap(bm);
-                page.setClipToOutline(true); page.setBackground(UiKit.rounded(Color.WHITE, 8f));
-                LinearLayout.LayoutParams plp = UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); plp.bottomMargin = UiKit.dp(10); pages.addView(page, plp);
-            }
-            scroll.addView(pages, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        } else {
-            TextView text = UiKit.text(this, doc.text == null || doc.text.isEmpty() ? "(문서 내용이 없습니다)" : doc.text, 14.5f, 0xFFF8FAFC);
-            text.setTextIsSelectable(true); text.setLineSpacing(UiKit.dpF(4.5f), 1f); text.setPadding(UiKit.dp(20), UiKit.dp(76), UiKit.dp(20), UiKit.dp(64));
-            text.setTypeface(Typeface.create("monospace", Typeface.NORMAL));
-            scroll.addView(text, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
-        root.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         TextView title = UiKit.bold(this, "📄 " + doc.name, 13, Color.WHITE); title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE); title.setPadding(UiKit.dp(14), UiKit.dp(10), UiKit.dp(48), UiKit.dp(10)); title.setBackground(UiKit.rounded(0xDD111827, 16f));
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); tlp.gravity = Gravity.TOP | Gravity.START; tlp.topMargin = UiKit.dp(28); tlp.leftMargin = UiKit.dp(14); tlp.rightMargin = UiKit.dp(70); root.addView(title, tlp);
+        final Bitmap[] currentBitmap = new Bitmap[1];
         TextView close = UiKit.bold(this, "✕", 20, Color.WHITE); close.setGravity(Gravity.CENTER); close.setContentDescription("문서 닫기"); close.setBackground(UiKit.ripple(0xDD111827, 20f, 0x55FFFFFF, 1f, 0x55FFFFFF));
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(UiKit.dp(44), UiKit.dp(44)); clp.gravity = Gravity.TOP | Gravity.END; clp.topMargin = UiKit.dp(24); clp.rightMargin = UiKit.dp(14); close.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { dialog.dismiss(); } }); root.addView(close, clp);
-        if (doc.pages != null && !doc.pages.isEmpty()) { TextView hint = UiKit.text(this, doc.pages.size() + "페이지 · 위아래로 스크롤하여 문서 전체 보기", 12, 0xFFE2E8F0); hint.setGravity(Gravity.CENTER); hint.setPadding(UiKit.dp(12), UiKit.dp(9), UiKit.dp(12), UiKit.dp(9)); hint.setBackground(UiKit.rounded(0xCC111827, 16f)); FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); hlp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL; hlp.bottomMargin = UiKit.dp(26); root.addView(hint, hlp); }
+        if (doc.pages != null && !doc.pages.isEmpty()) {
+            final int total = doc.pages.size();
+            final ImageView pageView = new ImageView(this); pageView.setAdjustViewBounds(true); pageView.setScaleType(ImageView.ScaleType.FIT_CENTER); pageView.setBackground(UiKit.rounded(Color.WHITE, 8f));
+            FrameLayout.LayoutParams ivlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); ivlp.topMargin = UiKit.dp(78); ivlp.bottomMargin = UiKit.dp(100); root.addView(pageView, ivlp);
+            TextView prev = UiKit.bold(this, "‹ 이전", 15, Color.WHITE); prev.setGravity(Gravity.CENTER); prev.setPadding(UiKit.dp(14), UiKit.dp(10), UiKit.dp(14), UiKit.dp(10)); prev.setBackground(UiKit.ripple(0xFF1E3A8A, 18f, 0, 0, 0x44FFFFFF));
+            TextView next = UiKit.bold(this, "다음 ›", 15, Color.WHITE); next.setGravity(Gravity.CENTER); next.setPadding(UiKit.dp(14), UiKit.dp(10), UiKit.dp(14), UiKit.dp(10)); next.setBackground(UiKit.ripple(0xFF1E3A8A, 18f, 0, 0, 0x44FFFFFF));
+            final TextView label = UiKit.bold(this, "", 12.5f, 0xFFE2E8F0); label.setGravity(Gravity.CENTER); label.setPadding(UiKit.dp(10), UiKit.dp(10), UiKit.dp(10), UiKit.dp(10)); label.setBackground(UiKit.rounded(0xCC111827, 16f));
+            final int[] index = new int[]{0}; final Runnable[] render = new Runnable[1];
+            render[0] = new Runnable() { @Override public void run() { int i = index[0]; Bitmap old = currentBitmap[0]; pageView.setImageDrawable(null); if (old != null && !old.isRecycled()) old.recycle(); currentBitmap[0] = null; Bitmap bm = ImageSupport.preview(doc.pages.get(i), 1800); currentBitmap[0] = bm; pageView.setImageBitmap(bm); label.setText((i + 1) + " / " + total + " 페이지"); prev.setAlpha(i > 0 ? 1f : 0.35f); next.setAlpha(i + 1 < total ? 1f : 0.35f); } };
+            prev.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (index[0] > 0) { index[0]--; render[0].run(); } } });
+            next.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (index[0] + 1 < total) { index[0]++; render[0].run(); } } });
+            FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); plp.gravity = Gravity.BOTTOM | Gravity.START; plp.leftMargin = UiKit.dp(14); plp.bottomMargin = UiKit.dp(24); root.addView(prev, plp);
+            FrameLayout.LayoutParams nlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); nlp.gravity = Gravity.BOTTOM | Gravity.END; nlp.rightMargin = UiKit.dp(14); nlp.bottomMargin = UiKit.dp(24); root.addView(next, nlp);
+            FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); llp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL; llp.bottomMargin = UiKit.dp(26); root.addView(label, llp);
+            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() { @Override public void onDismiss(DialogInterface d) { pageView.setImageDrawable(null); Bitmap b = currentBitmap[0]; currentBitmap[0] = null; if (b != null && !b.isRecycled()) b.recycle(); } });
+            render[0].run();
+        } else {
+            ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(0xFF0B1020);
+            TextView text = UiKit.text(this, doc.text == null || doc.text.isEmpty() ? "(문서 내용이 없습니다)" : doc.text, 14.5f, 0xFFF8FAFC); text.setTextIsSelectable(true); text.setLineSpacing(UiKit.dpF(4.5f), 1f); text.setPadding(UiKit.dp(20), UiKit.dp(76), UiKit.dp(20), UiKit.dp(64)); text.setTypeface(Typeface.create("monospace", Typeface.NORMAL));
+            scroll.addView(text, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)); root.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         dialog.setContentView(root); dialog.show();
     }
-
     private void showImagePreview(ImageAttachment attachment) {
         if (attachment == null) return;
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
@@ -1609,7 +1654,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams rowLp = UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rowLp.topMargin = UiKit.dp(7);
             rowLp.bottomMargin = UiKit.dp(7);
-            boolean withImages = message.images != null && !message.images.isEmpty();
+            boolean withImages = false; if (message.images != null) for (ImageAttachment candidate : message.images) if (!candidate.internal) { withImages = true; break; }
             boolean withDocs = message.documents != null && !message.documents.isEmpty();
             if (!withImages && !withDocs) {
                 TextView tv = UiKit.text(this, message.content, 15.0f, Color.WHITE);
@@ -1640,7 +1685,7 @@ public class MainActivity extends Activity {
                     chip.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { showDocumentPreview(doc); } });
                     LinearLayout.LayoutParams dlp = UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); dlp.bottomMargin = UiKit.dp(6); box.addView(chip, dlp);
                 }
-                for (final ImageAttachment img : message.images) {
+                for (final ImageAttachment img : message.images) { if (img.internal) continue;
                     Bitmap bm = ImageSupport.preview(img, 440);
                     ImageView iv = new ImageView(this);
                     iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -1843,7 +1888,7 @@ private void startNewChat() {
         final boolean wasEmpty = target.isEmpty();
         ChatMessage user = new ChatMessage("user", prompt, "");
         if (hasImages) user.images.addAll(pendingImages);
-        if (hasDocs) user.documents.addAll(pendingDocs);
+        if (hasDocs) { user.documents.addAll(pendingDocs); if (model.image) for (DocumentAttachment doc : pendingDocs) if (doc.pages != null) for (ImageAttachment page : doc.pages) if (page.internal) user.images.add(page); }
         if (hasImages || hasDocs) {
             pendingImages.clear(); pendingDocs.clear();
             updateAttachmentsStrip();
@@ -1950,6 +1995,7 @@ private void startNewChat() {
         app.io.execute(new Runnable() {
             @Override public void run() {
                 Throwable error = null;
+                try { TransportOptimizer.fit(history); } catch (Throwable ignored) {}
                 for (int attempt = 0; attempt < 2; attempt++) {
                 try {
                     if (P_CORAL.equals(provider)) {
@@ -2069,7 +2115,7 @@ private void startNewChat() {
 
         streaming = false;
         StreamKeepAliveService.stopCallback = null;
-        StreamKeepAliveService.stop(this);
+        if (activityVisible) syncKeepAliveIdle(); else StreamKeepAliveService.stop(this);
         activeControl = null;
         activeBubble = null;
         activeBuffer = null;
@@ -2717,7 +2763,9 @@ private void startNewChat() {
     }
 
     private void onRouterConnected() {
-        routerGeneration++; routerLoading = false; routerModels.clear(); resolveSelection(P_OPENROUTER);
+        routerGeneration++; routerLoading = false; routerModels.clear();
+        switchProvider(P_OPENROUTER);
+        resolveSelection(P_OPENROUTER);
         updateTabs(); updateModelChip(); updateEffortChip(); updateComposer(); renderConversation();
         toast("OpenRouter 연결 완료"); refreshRouterModels(false);
     }
@@ -2943,6 +2991,7 @@ private void startNewChat() {
                         coralModels.clear();
                         if (finalModels != null) coralModels.addAll(finalModels);
                         prefs.edit().putString("models_coral", ModelCache.encode(coralModels)).apply();
+                        switchProvider(P_CORAL);
                         resolveSelection(P_CORAL);
                         if (authDialog == dialog) authDialog = null;
                         if (dialog.isShowing()) dialog.dismiss();
@@ -3356,6 +3405,7 @@ private void startNewChat() {
         openModels.clear();
         openModels.addAll(OpenCodeApi.fallbackCatalog());
         prefs.edit().putString("models_opencode", ModelCache.encode(openModels)).apply();
+        switchProvider(P_OPENCODE);
         resolveSelection(P_OPENCODE);
         updateTabs();
         updateModelChip();
@@ -3945,10 +3995,14 @@ private void activateDynamic(AppModels.DynamicProviderSession s) {
             boolean now = !prefs.getBoolean("bg_keepalive_v2", true);
             prefs.edit().putBoolean("bg_keepalive_v2", now).putBoolean("bg_keepalive_asked", true).apply();
             bgToggle.setText("백그라운드 응답: " + (now ? "켜짐" : "꺼짐"));
-            if (now) requestNotificationPermissionIfNeeded();
-            toast(now ? "백그라운드 응답을 켰습니다. 응답 중 알림이 표시됩니다." : "백그라운드 응답을 껐습니다. 앱을 나가면 응답이 중단될 수 있습니다.");
+            if (now) { requestNotificationPermissionIfNeeded(); StreamKeepAliveService.startIdle(MainActivity.this, providerTitle(currentProvider)); } else StreamKeepAliveService.stop(MainActivity.this);
+            toast(now ? "백그라운드 응답 연결을 켰습니다. 알림창에 ForOauth 연결이 유지됩니다." : "백그라운드 응답을 껐습니다.");
         }});
         LinearLayout.LayoutParams bglp = UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); bglp.topMargin = UiKit.dp(8); sheet.addView(bgToggle, bglp);
+        final TextView bgStatus = UiKit.text(this, keepAliveDiagnostics(), 11.5f, UiKit.MUTED);
+        bgStatus.setLineSpacing(UiKit.dpF(3f), 1f); bgStatus.setPadding(UiKit.dp(10), UiKit.dp(8), UiKit.dp(10), UiKit.dp(8));
+        LinearLayout.LayoutParams bslp = UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); bslp.topMargin = UiKit.dp(6); sheet.addView(bgStatus, bslp);
+        bgStatus.postDelayed(new Runnable() { @Override public void run() { if (bgStatus.isAttachedToWindow()) bgStatus.setText(keepAliveDiagnostics()); } }, 1400L);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
