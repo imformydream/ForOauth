@@ -62,6 +62,14 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 - 불릿·번호·작업 목록, 인용문, 수평선, 링크·이미지 링크·자동 URL 링크
 - GFM 표를 Android 네이티브 표로 표시: 열 정렬, 한글 줄바꿈, 긴 셀 높이 자동 조정
 
+**문서 생성·내보내기**
+
+- 완료된 AI 답변 하단의 `PDF로 저장`·`Word로 저장` 버튼으로 실제 문서 파일 생성
+- PDF: Android PdfDocument 기반 다중 페이지 A4, 한글 글꼴, 제목·문단·목록·표 텍스트 줄바꿈과 페이지 번호
+- Word: Office Open XML `.docx` 생성, 제목·본문 서식과 UTF-8 한글 지원
+- 시스템 저장 화면에서 사용자가 파일 이름과 위치를 선택해 저장
+- PDF·Markdown·표 등 모델이 작성한 요약 결과를 로컬에서 문서로 렌더링하며 클라우드 업로드 없음
+
 **대화 기록**
 
 - 실행 중인 사고 과정과 최종 답변 저장
@@ -89,7 +97,7 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 
 ### 설치
 
-1. [Releases](../../releases)에서 `ForOauth-1.4.4.apk` 다운로드
+1. [Releases](../../releases)에서 `ForOauth-1.5.0.apk` 다운로드
 2. Android 8.0(API 26) 이상 기기에 설치
 3. 상단 제공자 영역을 탭해 OAuth 또는 API 키로 제공자 연결
 4. 백그라운드 응답 알림을 받으려면 Android 알림 권한 허용
@@ -100,7 +108,7 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 127 -VersionName '1.4.4'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 128 -VersionName '1.5.0'
 ```
 
 서명키와 비밀번호는 저장소에 포함되지 않습니다.
@@ -112,14 +120,25 @@ $env:FOROAUTH_KEY_PASSWORD = '...'
 $env:FOROAUTH_KEY_ALIAS = 'upload'
 ```
 
-### 이번 버전 `1.4.4` 변경 사항`n`n**릴리스·공개 품질**`n`n- 전용 ForOauth 릴리스 서명키로 새로 서명하고 APK 서명 블록·인증서의 옛 개발 별칭 제거`n- OpenRouter Referer를 실제 GitHub 저장소 URL로 교체`n- 대용량 PDF 안정화: 페이지를 Base64로 메모리에 동시 보관하지 않고 앱 전용 JPEG 파일로 한 장씩 저장`n- PDF 문서 뷰어를 페이지 1장씩 읽고 이전 비트맵을 재활용하는 방식으로 변경`n- PDF 내부 전송 이미지는 문서 페이지에 한 번만 저장하고 불러올 때 복원해 중복 저장 감소`n- `JAVA_HOME`·`ANDROID_SDK_ROOT` 환경변수와 자동 PDFBox 의존성 다운로드를 지원해 공개 소스만으로 CI 빌드 가능`n- Windows GitHub Actions CI에서 APK/AAB 빌드·체크섬 생성, 보안·기여·이슈·PR 문서와 데모 GIF 추가
+### 이번 버전 `1.5.0` 변경 사항
+
+**릴리스·공개 품질**
+
+- 전용 ForOauth 릴리스 서명키로 새로 서명하고 APK 서명 블록·인증서의 옛 개발 별칭 제거
+- OpenRouter Referer를 실제 GitHub 저장소 URL로 교체
+- 대용량 PDF 안정화: 페이지를 Base64로 메모리에 동시 보관하지 않고 앱 전용 JPEG 파일로 한 장씩 저장
+- PDF 문서 뷰어를 페이지 1장씩 읽고 이전 비트맵을 재활용하는 방식으로 변경
+- PDF 내부 전송 이미지는 문서 페이지에 한 번만 저장하고 불러올 때 복원해 중복 저장 감소
+- `JAVA_HOME`·`ANDROID_SDK_ROOT` 환경변수와 자동 PDFBox 의존성 다운로드를 지원해 공개 소스만으로 CI 빌드 가능
+- Windows GitHub Actions CI에서 APK/AAB 빌드·체크섬 생성, 보안·기여·이슈·PR 문서와 데모 GIF 추가
 
 **알림·백그라운드 응답**
 
 - R8 난독화가 `StreamKeepAliveService`를 `c.R5`로 바꿔 매니페스트의 서비스 이름과 어긋나던 문제를 수정했습니다. 이전에는 Android가 서비스를 찾지 못해 알림이 표시되지 않았습니다.
 - 백그라운드 응답이 켜져 있으면 응답하지 않을 때도 **`ForOauth 연결`** 알림을 지속 표시합니다.
 - 응답 중에는 **`[ForOauth] … 작업하는 중`**, 진행 바, **`[ForOauth] 중지`** 액션이 포함된 작업 카드를 표시하고, 응답이 끝나면 연결 알림으로 돌아갑니다.
-- `계정` 화면에서 서비스 상태·알림 권한·시스템 알림·채널 중요도·마지막 오류를 확인할 수 있습니다.`n- 뒤로가기로 앱을 종료하거나 최근 앱 목록에서 제거하면 서비스·연결 알림·작업 알림을 즉시 제거합니다. 앱을 나가 응답이 완료된 경우에도 연결 알림을 남기지 않습니다.
+- `계정` 화면에서 서비스 상태·알림 권한·시스템 알림·채널 중요도·마지막 오류를 확인할 수 있습니다.
+- 뒤로가기로 앱을 종료하거나 최근 앱 목록에서 제거하면 서비스·연결 알림·작업 알림을 즉시 제거합니다. 앱을 나가 응답이 완료된 경우에도 연결 알림을 남기지 않습니다.
 
 **로그인 후 제공자 선택**
 
@@ -145,7 +164,7 @@ $env:FOROAUTH_KEY_ALIAS = 'upload'
 
 - Application ID `ai.foroauth.mobile`
 - Java 패키지 `ai.foroauth.mobile`
-- `versionName 1.4.4`, `versionCode 127`
+- `versionName 1.5.0`, `versionCode 128`
 - `minSdk 26`, `targetSdk 35`
 - MIT License
 
@@ -196,7 +215,12 @@ Captured from the release APK running on a clean Android 13 emulator. No account
 - DOCX, XLSX, PPTX, ODF, EPUB, RTF, text and code extraction
 - Tap an attached document to read its extracted text or rendered PDF pages
 
-**로딩 표시**`n`n- PDF·문서 여러 개를 선택하면 첨부 영역에 회전하는 진행 스피너와 `PDF·문서 불러오는 중…`, 처리 파일 수를 표시`n- 처리 중에는 입력창 안내가 로딩 상태로 바뀌고 전송·첨부 버튼이 비활성화`n`n**Markdown**
+**로딩 표시**
+
+- PDF·문서 여러 개를 선택하면 첨부 영역에 회전하는 진행 스피너와 `PDF·문서 불러오는 중…`, 처리 파일 수를 표시
+- 처리 중에는 입력창 안내가 로딩 상태로 바뀌고 전송·첨부 버튼이 비활성화
+
+**Markdown**
 
 - Headings, bold, italic, strikethrough, inline code, fenced code blocks and copy button
 - Bullet, numbered and task lists, blockquotes, horizontal rules and links
@@ -229,19 +253,21 @@ Captured from the release APK running on a clean Android 13 emulator. No account
 
 ### Install
 
-Download `ForOauth-1.4.4.apk` from [Releases](../../releases), install on Android 8.0 (API 26) or later, then choose a provider at the top of the home screen.
+Download `ForOauth-1.5.0.apk` from [Releases](../../releases), install on Android 8.0 (API 26) or later, then choose a provider at the top of the home screen.
 
 ### Build and package
 
 Requirements: Windows PowerShell, JDK 17, Android SDK build-tools 35.0.0 and platform `android-35`. See the Korean build section for commands and signing environment variables. Signing keys and passwords are not included in the repository.
 
-### What changed in `1.4.4`
+### What changed in `1.5.0`
 
 **Release and repository quality**
 
 - Re-signed with a dedicated ForOauth release key; old development alias removed from signing block and certificate DN
 - OpenRouter Referer now points to the project GitHub repository
-- Large PDF stability: pages are rendered into app-private JPEG files one at a time instead of retaining every page as Base64 in memory`n- Document viewer reads one page at a time and recycles the previous bitmap`n- PDF internal vision images are stored once with the owning document and reconstructed on load
+- Large PDF stability: pages are rendered into app-private JPEG files one at a time instead of retaining every page as Base64 in memory
+- Document viewer reads one page at a time and recycles the previous bitmap
+- PDF internal vision images are stored once with the owning document and reconstructed on load
 - Build scripts honor JAVA_HOME, ANDROID_SDK_ROOT/ANDROID_HOME and fetch PDFBox-Android classes when absent
 - Added Windows GitHub Actions CI for APK/AAB builds and checksums, security/contribution/issue/PR docs, and a demo GIF made from real captures
 
@@ -250,7 +276,8 @@ Requirements: Windows PowerShell, JDK 17, Android SDK build-tools 35.0.0 and pla
 - Fixed R8 renaming `StreamKeepAliveService` to `c.R5` while the manifest still referenced the original class, which prevented Android from starting the service and showing notifications.
 - When background responses are enabled, the `ForOauth 연결` notification now remains visible even while no response is running.
 - During generation, a `[ForOauth] … 작업하는 중` card shows a progress bar and a working `[ForOauth] 중지` action. It returns to the connection notification when generation ends.
-- Added service state, notification permission, system notification status, channel importance and last-error diagnostics to the Account sheet.`n- Closing the app with Back or removing it from Recents immediately stops the service and removes both notifications. If a response finishes after leaving the app, the connection notification is removed as well.
+- Added service state, notification permission, system notification status, channel importance and last-error diagnostics to the Account sheet.
+- Closing the app with Back or removing it from Recents immediately stops the service and removes both notifications. If a response finishes after leaving the app, the connection notification is removed as well.
 
 **Provider selection after login**
 
@@ -276,7 +303,7 @@ Requirements: Windows PowerShell, JDK 17, Android SDK build-tools 35.0.0 and pla
 
 - Application ID `ai.foroauth.mobile`
 - Java package: `ai.foroauth.mobile`
-- Version: `1.4.4` (versionCode `121`)
+- Version: `1.5.0` (versionCode `121`)
 - minSdk `26`, targetSdk `35`
 - License: MIT
 

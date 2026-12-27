@@ -2,6 +2,16 @@
 
 All notable changes are documented here and in GitHub Releases.
 
+## 1.5.0 — 2026-12-28
+
+### On-device assistant document generation
+- Added PDF and Word DOCX export buttons under completed assistant answers.
+- PDF uses Android PdfDocument with A4 pagination, wrapped Korean text, heading styles, lists, tables as text and page numbers.
+- DOCX is a real Office Open XML package generated natively with styled heading/body paragraphs and UTF-8 Korean text.
+- Documents are written through Android's system save picker; no server upload or external office SDK is required.
+- Repairs literal `` 
+`` artifacts in README and restores Markdown line breaks.
+
 ## 1.4.4 — 2026-12-28
 
 ### Adaptive multi-PDF budget under provider 64MiB limit

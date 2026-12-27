@@ -235,8 +235,13 @@ public class MainActivity extends Activity {
         LinearLayout contentHost;
         String streamShownAnswer = "";
         String streamShownReasoning = "";
+        boolean exportRowAdded;
         boolean assistant;
     }
+
+    private String pendingExportMarkdown;
+    private boolean pendingExportPdf;
+    private static final int REQ_EXPORT_PDF = 8501, REQ_EXPORT_DOCX = 8502;
 
     private static final class OpenCodeLogin {
         final String clientId;
@@ -541,6 +546,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_EXPORT_PDF || requestCode == REQ_EXPORT_DOCX) { handleDocumentExportResult(requestCode, resultCode, data); return; }
         if (requestCode == REQ_TAKE_PHOTO) { handleCameraResult(resultCode, data); return; }
         if (requestCode == REQ_VOICE_INPUT) {
             if (resultCode == RESULT_OK && data != null) {
@@ -1834,10 +1840,48 @@ public class MainActivity extends Activity {
             } else {
                 MarkdownRenderer.apply(this, bubble.contentView, content);
             }
+            if (!bubble.exportRowAdded && bubble.contentHost != null) {
+                bubble.exportRowAdded = true;
+                final String exportText = content;
+                LinearLayout exportRow = UiKit.row(this); exportRow.setPadding(0, UiKit.dp(8), 0, 0);
+                TextView pdfButton = UiKit.outlineButton(this, "PDF로 저장", UiKit.PRIMARY_INK, UiKit.OUTLINE); pdfButton.setTextSize(12f); pdfButton.setMinHeight(0); pdfButton.setMinimumHeight(0); pdfButton.setPadding(UiKit.dp(12), UiKit.dp(6), UiKit.dp(12), UiKit.dp(6));
+                pdfButton.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { beginExportDocument(true, exportText); } });
+                TextView docxButton = UiKit.outlineButton(this, "Word로 저장", UiKit.PRIMARY_INK, UiKit.OUTLINE); docxButton.setTextSize(12f); docxButton.setMinHeight(0); docxButton.setMinimumHeight(0); docxButton.setPadding(UiKit.dp(12), UiKit.dp(6), UiKit.dp(12), UiKit.dp(6));
+                docxButton.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { beginExportDocument(false, exportText); } });
+                exportRow.addView(pdfButton); LinearLayout.LayoutParams dLp = UiKit.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); dLp.leftMargin = UiKit.dp(8); exportRow.addView(docxButton, dLp);
+                bubble.contentHost.addView(exportRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
         } else {
             bubble.contentView.setTextColor(UiKit.MUTED);
             bubble.contentView.setText("(본문 없음)");
         }
+    }
+
+    private void beginExportDocument(boolean pdf, String markdown) {
+        if (markdown == null || markdown.trim().isEmpty()) { toast("저장할 답변 내용이 없습니다."); return; }
+        if (streaming) { toast("응답이 완료된 뒤 저장할 수 있습니다."); return; }
+        pendingExportMarkdown = markdown; pendingExportPdf = pdf;
+        try {
+            Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(pdf ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document").putExtra(Intent.EXTRA_TITLE, DocumentExporter.timestampName(pdf ? "pdf" : "docx"));
+            startActivityForResult(picker, pdf ? REQ_EXPORT_PDF : REQ_EXPORT_DOCX);
+        } catch (Throwable t) { pendingExportMarkdown = null; toast("문서 저장 화면을 열지 못했습니다: " + t.getMessage()); }
+    }
+
+    private void handleDocumentExportResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQ_EXPORT_PDF && requestCode != REQ_EXPORT_DOCX) return;
+        final String markdown = pendingExportMarkdown; final boolean pdf = requestCode == REQ_EXPORT_PDF; pendingExportMarkdown = null;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null || markdown == null) return;
+        final Uri destination = data.getData();
+        toast(pdf ? "PDF 문서를 생성하는 중…" : "Word 문서를 생성하는 중…");
+        app.io.execute(new Runnable() { @Override public void run() {
+            Throwable failure = null; int pages = 0;
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(destination, "w")) { if (out == null) throw new Exception("저장 위치를 열 수 없습니다."); if (pdf) pages = DocumentExporter.renderPdf(markdown, out); else DocumentExporter.writeDocx(markdown, out); out.flush(); }
+            catch (Throwable t) { failure = t; }
+            final Throwable error = failure; final int pageCount = pages;
+            app.main.post(new Runnable() { @Override public void run() {
+                if (error != null) toast("문서 생성 실패: " + friendlyError(error)); else toast(pdf ? "PDF 저장 완료 · " + pageCount + "페이지" : "Word(DOCX) 저장 완료");
+            }});
+        }});
     }
 
     private String reasoningPreview(String reasoning) {

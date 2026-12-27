@@ -1,0 +1,60 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK 35
+        shell: powershell
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Fetch bundletool
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force -Path tools | Out-Null
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar' -OutFile 'tools\bundletool-all-1.18.2.jar'
+      - name: Build and verify unsigned-by-maintainer CI artifacts
+        shell: powershell
+        env:
+          CI_SIGN_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}-ForOauth-CI
+        run: |
+          $keytool = Join-Path $env:JAVA_HOME 'bin\keytool.exe'
+          & $keytool -genkeypair -noprompt -keystore ci-release.jks -storepass "$env:CI_SIGN_PASSWORD" -keypass "$env:CI_SIGN_PASSWORD" -alias foroauth -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=ForOauth CI, O=ForOauth, C=KR'
+          if ($LASTEXITCODE -ne 0) { throw 'CI key generation failed' }
+          $env:FOROAUTH_KEYSTORE_PATH = Join-Path $PWD 'ci-release.jks'
+          $env:FOROAUTH_STORE_PASSWORD = $env:CI_SIGN_PASSWORD
+          $env:FOROAUTH_KEY_PASSWORD = $env:CI_SIGN_PASSWORD
+          $env:FOROAUTH_KEY_ALIAS = 'foroauth'
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'APK build failed' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 128 -VersionName '1.5.0'
+          if ($LASTEXITCODE -ne 0) { throw 'AAB build failed' }
+          Remove-Item -LiteralPath ci-release.jks -Force
+      - name: Record checksums
+        shell: powershell
+        run: |
+          $hash = (Get-FileHash -LiteralPath dist\ForOauth.apk -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath dist\SHA256SUMS.txt -Value "$hash  ForOauth.apk" -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foroauth-ci-artifacts
+          path: |
+            dist/ForOauth.apk
+            dist/ForOauth.aab
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
