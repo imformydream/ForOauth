@@ -33,7 +33,7 @@ try {
         try { $input.CopyTo($out) } finally { $input.Dispose(); $out.Dispose() }
     }
 } finally { $arch.Dispose() }
-$unsigned = "$stage\CoralCode-unsigned.aab"
+$unsigned = "$stage\ForOauth-unsigned.aab"
 & $java -jar $bt build-bundle --modules="$zip" --output="$unsigned" --overwrite
 if ($LASTEXITCODE -ne 0) { throw 'bundletool build-bundle failed' }
 Copy-Item -LiteralPath $unsigned -Destination (Join-Path $project 'dist\ForOauth.aab') -Force

@@ -41,10 +41,10 @@ $manifestPath = Join-Path $appDir 'AndroidManifest.xml'
 if ($DebugSeed) {
     # Local verification only: this extra exported activity is never part of the release manifest or build.
     $manifestText = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8
-    $manifestText = $manifestText.Replace('android:name="ai.coralcode.mobile.CoralCodeApp"', 'android:name="ai.coralcode.mobile.CoralCodeApp" android:debuggable="true"')
+    $manifestText = $manifestText.Replace('android:name="ai.foroauth.mobile.ForOauthApp"', 'android:name="ai.foroauth.mobile.ForOauthApp" android:debuggable="true"')
     $marker = '    </application>'
     if (-not $manifestText.Contains($marker)) { throw 'Could not locate application end in manifest' }
-    $manifestText = $manifestText.Replace($marker, '        <activity android:name="ai.coralcode.mobile.DebugSeedActivity" android:exported="true" />' + "`r`n" + $marker)
+    $manifestText = $manifestText.Replace($marker, '        <activity android:name="ai.foroauth.mobile.DebugSeedActivity" android:exported="true" />' + "`r`n" + $marker)
     $manifestPath = Join-Path $buildDir 'AndroidManifest.debug.xml'
     [IO.File]::WriteAllText($manifestPath, $manifestText, (New-Object System.Text.UTF8Encoding($false)))
 }
@@ -56,7 +56,7 @@ if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile failed' }
 
 Write-Host '[2/7] Linking manifest and resources'
 $resApk = Join-Path $buildDir 'resources.apk'
-& $aapt2 link -o $resApk --manifest $manifestPath -I $androidJar --java (Join-Path $buildDir 'gen') --min-sdk-version 26 --target-sdk-version 35 --version-code 116 --version-name 1.2.0 --auto-add-overlay -A (Join-Path $appDir 'assets') $resZip
+& $aapt2 link -o $resApk --manifest $manifestPath -I $androidJar --java (Join-Path $buildDir 'gen') --min-sdk-version 26 --target-sdk-version 35 --version-code 117 --version-name 1.2.1 --auto-add-overlay -A (Join-Path $appDir 'assets') $resZip
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 Write-Host '[3/7] Compiling Java'

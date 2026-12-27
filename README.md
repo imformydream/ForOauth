@@ -18,17 +18,13 @@ ForOauth는 좋아하는 AI를 한 앱에서 연결해 대화하기 위한 **네
 
 ### 실제 실행 화면
 
-![Forge robot이 적용된 ForOauth 1.2.0 실제 홈 화면](docs/actual-forge-home.png)
+아래 이미지는 모두 제작 환경에서 **ForOauth 1.2.x release APK를 Android 13(API 31) 공식 에뮬레이터에 클린 설치해 직접 실행하고 캡처한 실제 화면**입니다. 로그인·OAuth 토큰·대화 기록·이메일·전화번호·조직 ID가 없는 새 설치 상태에서 촬영했으며, 합성 UI 목업이 아닙니다.
 
-Forge 1.2.0을 실제 기기에서 실행한 홈 화면입니다. 이메일·전화번호·계정 토큰·조직 ID·대화 내용은 보이지 않으며, 앱 이름·기능 문구와 일반 테스트 모델명만 포함됩니다.
+| 실제 홈 화면 | 실시간 제공자 탐색 | 첨부 시트 |
+|---|---|---|
+| ![Forge home on Android](docs/actual-forge-home.png) | ![Provider directory](docs/actual-provider-directory.png) | ![Attachment options](docs/actual-attachments.png) |
 
-### UI 디자인 프리뷰
-
-아래 이미지는 개인정보가 전혀 없는 **합성 데이터 기반 디자인 프리뷰**입니다. 실제 기기 스크린샷이 아니라 채팅·Markdown·표 화면의 레이아웃을 설명하기 위해 생성한 일러스트레이션입니다.
-
-| 환영 화면 | 채팅·Markdown·표 |
-|---|---|
-| ![Welcome preview](docs/ui-preview-welcome.png) | ![Chat preview](docs/ui-preview-chat.png) |
+실제 캡처에는 `연결 0개`에 해당하는 기본 상태만 보이며 계정 정보는 포함되지 않습니다. 상단 배너는 프로젝트를 위해 제공된 오리지널 Forge 아트워크입니다.
 
 ### 주요 기능
 
@@ -94,7 +90,7 @@ Forge 1.2.0을 실제 기기에서 실행한 홈 화면입니다. 이메일·전
 
 ### 설치
 
-1. [Releases](../../releases)에서 서명된 `ForOauth-1.2.0.apk`를 다운로드합니다.
+1. [Releases](../../releases)에서 서명된 `ForOauth-1.2.1.apk`를 다운로드합니다.
 2. Android 8.0(API 26) 이상 기기에서 설치합니다.
 3. “출처를 알 수 없는 앱 설치”를 허용합니다.
 4. 상단 제공자 검색에서 OAuth 제공자를 고르거나 API 키 제공자를 검색해 연결합니다.
@@ -113,7 +109,7 @@ tools/bundletool-all-1.18.2.jar
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 116 -VersionName '1.2.0'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 117 -VersionName '1.2.1'
 ```
 
 ### 서명 키 — 저장소에 없음
@@ -132,7 +128,7 @@ $env:FOROAUTH_KEY_ALIAS = 'upload'
 ### 패키지·권한
 
 - Application ID `ai.foroauth.mobile`
-- `versionName 1.2.0`, `versionCode 116`
+- `versionName 1.2.1`, `versionCode 117`
 - `minSdk 26`, `targetSdk 35`
 - `INTERNET`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`, `POST_NOTIFICATIONS`
 
@@ -154,13 +150,15 @@ ForOauth is a native Android client for connecting multiple AI providers in one 
 
 The visual identity is **Forge**, an original geometric cobalt robot with a deep-navy visor, lime pixel eyes and beacon, cyan digital voice bars and brass/blue fasteners. The adaptive launcher icon uses the same geometry. The interface is a cool-white, ink-navy, cobalt-blue and lime technical studio design with system sans-serif typography.
 
-### Screenshot and preview illustrations
+### Real app screenshots
 
-The first screenshot below is a real device capture of Forge 1.2.0 provided for this project. It contains no email address, phone number, token, organization ID or conversation content — only app branding and a generic model label.
+Every screenshot below is a real capture of the signed ForOauth release APK running on a clean official Android 13 (API 31) emulator during development. No account was connected, no conversation history existed, and no email address, token, organization ID, phone number or other personal data is present. These are actual application captures, not synthetic UI mockups.
 
-![Real Forge home screen](docs/actual-forge-home.png)
+| Home | Live provider discovery | Attachment sheet |
+|---|---|---|
+| ![Real Forge home screen](docs/actual-forge-home.png) | ![Real provider directory](docs/actual-provider-directory.png) | ![Real attachment options](docs/actual-attachments.png) |
 
-The other PNGs under [`docs/`](docs/) are **original synthetic-data design previews**, not device captures and not representations of any real account. They contain no personal information.
+The top banner is the original Forge artwork supplied for the project.
 
 ### Feature summary
 

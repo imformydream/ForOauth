@@ -1,6 +1,6 @@
-# CoralCode release hardening rules (R8 full mode)
--keep class ai.coralcode.mobile.CoralCodeApp { *; }
--keep class ai.coralcode.mobile.MainActivity { *; }
+# ForOauth release hardening rules (R8 full mode)
+-keep class ai.foroauth.mobile.ForOauthApp { *; }
+-keep class ai.foroauth.mobile.MainActivity { *; }
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 -repackageclasses 'c'
