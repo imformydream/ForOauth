@@ -2,6 +2,13 @@
 
 All notable changes are documented here and in GitHub Releases.
 
+## 1.8.6 — 2026-12-28
+
+### Manual update check only
+- Removed automatic GitHub release lookup on app startup.
+- Added standalone home-header Update check button; Account-sheet button uses the same label and manual action.
+- README highlights local Tool Calling for PDF crop/create across three protocols.
+
 ## 1.8.5 — 2026-12-28
 
 ### Tool Calling completion and PDF rendering polish
