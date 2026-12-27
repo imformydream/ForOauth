@@ -47,8 +47,8 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 **첨부**
 
 - 앨범에서 이미지 선택, 카메라 촬영, 파일 선택, 음성 입력, 클립보드 붙여넣기
-- 이미지 최대 3장, 회전 보정·리사이즈 후 전송, 전체 화면으로 보기
-- PDF 페이지 이미지 변환과 텍스트 추출, 첨부 문서를 탭해 문서 내용 보기
+- 이미지 최대 24장, 회전 보정·리사이즈 후 전송, 전체 화면으로 보기
+- PDF는 문서 타일 하나로만 표시됩니다. 디지털 PDF는 텍스트를 추출하고, 스캔 PDF는 이미지 입력을 지원하는 모델에 한해 페이지 이미지를 화면에 노출하지 않고 내부 전송해 내용을 읽습니다. 문서를 탭하면 기기에서 페이지를 미리 볼 수 있습니다.
 - DOCX·XLSX·PPTX·ODF·EPUB·RTF 및 텍스트·코드 파일에서 내용 추출
 - 첨부한 문서를 탭하면 추출 텍스트 또는 PDF 페이지를 스크롤해서 조회
 
@@ -68,7 +68,7 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 
 - 응답 중 앱을 나가도 계속 받을지 안내하고, 동의한 경우에만 포그라운드 서비스 실행
 - 알림에 `작업하는 중`, 진행 바, `[ForOauth] 중지` 버튼 표시
-- `ForOauth 연결` 유지 알림 표시
+- 기능을 켜 두면 응답 중이 아닐 때도 `ForOauth 연결` 유지 알림 표시
 - 응답이 완료되거나 취소되면 알림과 서비스 종료
 - `계정` 화면에서 백그라운드 응답 켜기·끄기 설정
 
@@ -85,7 +85,7 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 
 ### 설치
 
-1. [Releases](../../releases)에서 `ForOauth-1.2.1.apk` 다운로드
+1. [Releases](../../releases)에서 `ForOauth-1.3.4.apk` 다운로드
 2. Android 8.0(API 26) 이상 기기에 설치
 3. 상단 제공자 영역을 탭해 OAuth 또는 API 키로 제공자 연결
 4. 백그라운드 응답 알림을 받으려면 Android 알림 권한 허용
@@ -96,7 +96,7 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 117 -VersionName '1.2.1'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 122 -VersionName '1.3.4'
 ```
 
 서명키와 비밀번호는 저장소에 포함되지 않습니다.
@@ -108,11 +108,40 @@ $env:FOROAUTH_KEY_PASSWORD = '...'
 $env:FOROAUTH_KEY_ALIAS = 'upload'
 ```
 
+### 이번 버전 `1.3.4` 변경 사항
+
+**알림·백그라운드 응답**
+
+- R8 난독화가 `StreamKeepAliveService`를 `c.R5`로 바꿔 매니페스트의 서비스 이름과 어긋나던 문제를 수정했습니다. 이전에는 Android가 서비스를 찾지 못해 알림이 표시되지 않았습니다.
+- 백그라운드 응답이 켜져 있으면 응답하지 않을 때도 **`ForOauth 연결`** 알림을 지속 표시합니다.
+- 응답 중에는 **`[ForOauth] … 작업하는 중`**, 진행 바, **`[ForOauth] 중지`** 액션이 포함된 작업 카드를 표시하고, 응답이 끝나면 연결 알림으로 돌아갑니다.
+- `계정` 화면에서 서비스 상태·알림 권한·시스템 알림·채널 중요도·마지막 오류를 확인할 수 있습니다.`n- 뒤로가기로 앱을 종료하거나 최근 앱 목록에서 제거하면 서비스·연결 알림·작업 알림을 즉시 제거합니다. 앱을 나가 응답이 완료된 경우에도 연결 알림을 남기지 않습니다.
+
+**로그인 후 제공자 선택**
+
+- CoralBricks·OpenCode GO·OpenRouter 로그인 성공 후 해당 제공자로 즉시 전환하도록 수정했습니다. 더 이상 CoralBricks에 고정된 채 다시 검색해야 하지 않습니다.
+
+**첨부 용량·개수**
+
+- PDF 3페이지 제한을 제거해 모든 페이지를 처리합니다.
+- 문서 추출 텍스트의 200,000자 제한과 추가 텍스트 잘라내기를 제거했습니다.
+- 첨부 이미지를 최대 24장, 첨부 문서를 최대 24개까지 허용합니다.
+- 이미지 최대 해상도 2048px, 압축 결과 최대 6MB로 확대했습니다.
+- 텍스트·RTF 입력과 DOCX/XLSX/PPTX 내부 XML 한도를 64MB로 확대했습니다.
+
+**PDF 첨부와 스캔 PDF**
+
+- PDF는 채팅에 문서 타일 하나로만 표시됩니다. 페이지 이미지가 사진 첨부나 썸네일처럼 추가되지 않습니다.
+- 디지털 PDF는 텍스트를 추출해 모델에 전달합니다.
+- 스캔 이미지 PDF는 페이지 이미지를 화면에 표시하지 않고, 이미지 입력을 지원하는 모델에만 내부 전송합니다. 따라서 채팅 첨부는 PDF 하나만 보이면서 스캔본 내용도 읽을 수 있습니다.
+- 텍스트·이미지 입력을 모두 지원하지 않는 모델에서는 스캔 PDF 첨부 시 안내를 표시합니다.
+- 첨부한 PDF 문서를 탭하면 기기에서 페이지 미리보기와 추출 내용을 확인할 수 있습니다.
+
 ### 패키지 정보
 
 - Application ID `ai.foroauth.mobile`
 - Java 패키지 `ai.foroauth.mobile`
-- `versionName 1.2.1`, `versionCode 117`
+- `versionName 1.3.4`, `versionCode 122`
 - `minSdk 26`, `targetSdk 35`
 - MIT License
 
@@ -158,8 +187,8 @@ Captured from the release APK running on a clean Android 13 emulator. No account
 **Attachments**
 
 - Gallery images, camera capture, documents, voice input and clipboard
-- Up to three images, with rotation correction and resizing before upload; tap to view fullscreen
-- PDF page rendering and text extraction
+- Up to 24 images, with rotation correction and resizing before upload; tap to view fullscreen
+- PDF is displayed only as one document tile. Digital PDFs provide extracted text; for scanned PDFs, page images are sent internally only to image-capable models without appearing as chat attachments. Tap the document to view rendered pages locally
 - DOCX, XLSX, PPTX, ODF, EPUB, RTF, text and code extraction
 - Tap an attached document to read its extracted text or rendered PDF pages
 
@@ -179,7 +208,7 @@ Captured from the release APK running on a clean Android 13 emulator. No account
 
 - Asks before enabling background keep-alive, then runs a foreground service only when enabled
 - Shows working status, progress bar and `[ForOauth] 중지` stop action
-- Shows a separate `ForOauth 연결` ongoing notification
+- While enabled, keeps the separate `ForOauth 연결` connection notification visible even when no response is running
 - Removes notifications and stops the service when generation finishes or is cancelled
 - Background response can be turned on or off from the Account screen
 
@@ -196,15 +225,46 @@ Captured from the release APK running on a clean Android 13 emulator. No account
 
 ### Install
 
-Download `ForOauth-1.2.1.apk` from [Releases](../../releases), install on Android 8.0 (API 26) or later, then choose a provider at the top of the home screen.
+Download `ForOauth-1.3.4.apk` from [Releases](../../releases), install on Android 8.0 (API 26) or later, then choose a provider at the top of the home screen.
 
 ### Build and package
 
 Requirements: Windows PowerShell, JDK 17, Android SDK build-tools 35.0.0 and platform `android-35`. See the Korean build section for commands and signing environment variables. Signing keys and passwords are not included in the repository.
 
-- Application ID: `ai.foroauth.mobile`
+### What changed in `1.3.4`
+
+**Notifications and background responses**
+
+- Fixed R8 renaming `StreamKeepAliveService` to `c.R5` while the manifest still referenced the original class, which prevented Android from starting the service and showing notifications.
+- When background responses are enabled, the `ForOauth 연결` notification now remains visible even while no response is running.
+- During generation, a `[ForOauth] … 작업하는 중` card shows a progress bar and a working `[ForOauth] 중지` action. It returns to the connection notification when generation ends.
+- Added service state, notification permission, system notification status, channel importance and last-error diagnostics to the Account sheet.`n- Closing the app with Back or removing it from Recents immediately stops the service and removes both notifications. If a response finishes after leaving the app, the connection notification is removed as well.
+
+**Provider selection after login**
+
+- CoralBricks, OpenCode GO and OpenRouter now become the active provider immediately after a successful login instead of leaving the app on CoralBricks and requiring another provider search.
+
+**Attachment capacity**
+
+- Removed the three-page PDF cap: all pages are processed.
+- Removed the 200,000-character document limit and remaining text truncation.
+- Expanded visible attachments to up to 24 images and 24 documents.
+- Increased image processing to a maximum 2048px dimension and up to 6MB compressed output.
+- Increased text/RTF input and DOCX/XLSX/PPTX XML entry limits to 64MB.
+
+**PDF and scanned documents**
+
+- A PDF is shown as one document tile only. Page renderings are no longer added as visible image attachments or thumbnails.
+- Digital PDFs send extracted text to the model.
+- Scanned PDF pages are sent internally only to models that support image input, without appearing in chat. The attachment stays visually PDF-only while the model can read the scanned pages.
+- Models without the required text or image input show an explanatory message for scanned PDFs.
+- Tapping the attached PDF opens local page previews and extracted content on the device.
+
+### Package information
+
+- Application ID `ai.foroauth.mobile`
 - Java package: `ai.foroauth.mobile`
-- Version: `1.2.1` (versionCode `117`)
+- Version: `1.3.4` (versionCode `121`)
 - minSdk `26`, targetSdk `35`
 - License: MIT
 
