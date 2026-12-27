@@ -42,7 +42,7 @@ jobs:
           $env:FOROAUTH_KEY_ALIAS = 'foroauth'
           powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
           if ($LASTEXITCODE -ne 0) { throw 'APK build failed' }
-          powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 128 -VersionName '1.5.0'
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 140 -VersionName '1.8.5'
           if ($LASTEXITCODE -ne 0) { throw 'AAB build failed' }
           Remove-Item -LiteralPath ci-release.jks -Force
       - name: Record checksums

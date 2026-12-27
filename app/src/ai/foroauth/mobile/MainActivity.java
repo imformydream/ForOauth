@@ -236,12 +236,15 @@ public class MainActivity extends Activity {
         String streamShownAnswer = "";
         String streamShownReasoning = "";
         boolean exportRowAdded;
+        boolean toolRunning;
+        final java.util.Set<String> toolDocsShown = new java.util.HashSet<>();
         boolean assistant;
     }
 
     private String pendingExportMarkdown;
     private boolean pendingExportPdf;
-    private static final int REQ_EXPORT_PDF = 8501, REQ_EXPORT_DOCX = 8502;
+    private static final int REQ_EXPORT_PDF = 8501, REQ_EXPORT_DOCX = 8502, REQ_SAVE_GENERATED_PDF = 8503;
+    private AppModels.DocumentAttachment pendingGeneratedPdf;
 
     private static final class OpenCodeLogin {
         final String clientId;
@@ -286,6 +289,7 @@ public class MainActivity extends Activity {
         refreshModels(P_CORAL, false);
         refreshModels(P_OPENCODE, false);
         syncKeepAliveIdle();
+        UpdateManager.check(this, false);
     }
 
     private void syncKeepAliveIdle() {
@@ -547,6 +551,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_EXPORT_PDF || requestCode == REQ_EXPORT_DOCX) { handleDocumentExportResult(requestCode, resultCode, data); return; }
+        if (requestCode == REQ_SAVE_GENERATED_PDF) { handleGeneratedPdfSaveResult(resultCode, data); return; }
         if (requestCode == REQ_TAKE_PHOTO) { handleCameraResult(resultCode, data); return; }
         if (requestCode == REQ_VOICE_INPUT) {
             if (resultCode == RESULT_OK && data != null) {
@@ -1618,7 +1623,7 @@ public class MainActivity extends Activity {
         }
         dialog.setContentView(root); dialog.show();
     }
-    private void showImagePreview(ImageAttachment attachment) {
+    void showImagePreview(ImageAttachment attachment) {
         if (attachment == null) return;
         final Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         FrameLayout root = new FrameLayout(this);
@@ -1789,8 +1794,45 @@ public class MainActivity extends Activity {
                 .setInterpolator(new DecelerateInterpolator(1.7f)).start();
     }
 
+    private void attachToolDocumentTile(ChatBubble bubble, final AppModels.DocumentAttachment doc) {
+        if (bubble == null || bubble.contentHost == null || doc == null) return;
+        final String docKey = (doc.docId == null || doc.docId.isEmpty() ? doc.name : doc.docId) + "|" + doc.name;
+        if (!bubble.toolDocsShown.add(docKey)) return;
+        final boolean generated = doc.filePath != null && !doc.filePath.isEmpty();
+        TextView chip = UiKit.bold(this, (generated ? "⬇ " : "▤ ") + doc.name + (generated ? "  ·  저장" : ""), 12.4f, UiKit.PRIMARY_INK);
+        chip.setSingleLine(true); chip.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE); chip.setPadding(UiKit.dp(10), UiKit.dp(9), UiKit.dp(10), UiKit.dp(9));
+        chip.setBackground(UiKit.ripple(UiKit.LAVENDER, 12f, UiKit.OUTLINE_STRONG, 1f, 0x226C4CE6)); chip.setClickable(true); chip.setContentDescription(generated ? "생성된 PDF 저장: " + doc.name : "생성된 문서 열기: " + doc.name);
+        chip.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (generated) beginSaveGeneratedPdf(doc); else showDocumentPreview(doc); } });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); lp.topMargin = UiKit.dp(8); bubble.contentHost.addView(chip, lp);
+    }
+
+    private void beginSaveGeneratedPdf(final AppModels.DocumentAttachment doc) {
+        if (doc == null || doc.filePath == null || doc.filePath.isEmpty() || !new java.io.File(doc.filePath).isFile()) { toast("생성된 PDF 파일을 찾을 수 없습니다."); return; }
+        try {
+            pendingGeneratedPdf = doc;
+            Intent picker = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, doc.name);
+            startActivityForResult(picker, REQ_SAVE_GENERATED_PDF);
+        } catch (Throwable t) { pendingGeneratedPdf = null; toast("PDF 저장 화면을 열지 못했습니다: " + t.getMessage()); }
+    }
+
+    private void handleGeneratedPdfSaveResult(int resultCode, Intent data) {
+        final AppModels.DocumentAttachment doc = pendingGeneratedPdf; pendingGeneratedPdf = null;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null || doc == null) return;
+        final Uri destination = data.getData();
+        toast("생성된 PDF를 저장하는 중…");
+        app.io.execute(new Runnable() { @Override public void run() {
+            Throwable failure = null;
+            try (java.io.InputStream in = new java.io.FileInputStream(doc.filePath); java.io.OutputStream out = getContentResolver().openOutputStream(destination, "w")) {
+                if (out == null) throw new Exception("저장 위치를 열 수 없습니다."); byte[] buf = new byte[32768]; int n; while ((n = in.read(buf)) != -1) out.write(buf, 0, n); out.flush();
+            } catch (Throwable t) { failure = t; }
+            final Throwable error = failure;
+            app.main.post(new Runnable() { @Override public void run() { toast(error == null ? "PDF 저장 완료 · " + doc.name : "PDF 저장 실패: " + friendlyError(error)); } });
+        }});
+    }
+
     private void paintBubble(ChatBubble bubble, String content, String reasoning, boolean isStreaming) {
         if (bubble == null || !bubble.assistant) return;
+        if (bubble.toolRunning) { bubble.toolRunning = false; bubble.errorView.setVisibility(View.GONE); }
         String cleanReasoning = reasoning == null ? "" : reasoning.trim();
         if (!cleanReasoning.isEmpty()) {
             bubble.reasoningView.setVisibility(View.VISIBLE);
@@ -1832,11 +1874,13 @@ public class MainActivity extends Activity {
         bubble.streamShownAnswer = "";
         if (content != null && !content.isEmpty()) {
             bubble.contentView.setTextColor(UiKit.TEXT);
-            if (RichMarkdownRenderer.hasTable(content) && bubble.contentHost != null) {
+            boolean richRebuilt = false;
+            if ((RichMarkdownRenderer.hasTable(content) || RichMarkdownRenderer.hasLocalImage(content)) && bubble.contentHost != null) {
                 int contentWidth = Math.max(UiKit.dp(200), (int) (getResources().getDisplayMetrics().widthPixels * 0.80f) - UiKit.dp(30));
                 ViewGroup.LayoutParams hlp = bubble.contentHost.getLayoutParams();
                 if (hlp != null) { hlp.width = contentWidth; bubble.contentHost.setLayoutParams(hlp); }
                 RichMarkdownRenderer.render(this, bubble.contentHost, content, contentWidth);
+                bubble.toolDocsShown.clear(); richRebuilt = true;
             } else {
                 MarkdownRenderer.apply(this, bubble.contentView, content);
             }
@@ -1851,6 +1895,7 @@ public class MainActivity extends Activity {
                 exportRow.addView(pdfButton); LinearLayout.LayoutParams dLp = UiKit.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT); dLp.leftMargin = UiKit.dp(8); exportRow.addView(docxButton, dLp);
                 bubble.contentHost.addView(exportRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
+            if (bubble.message != null && bubble.message.documents != null) for (AppModels.DocumentAttachment generatedDoc : bubble.message.documents) if (generatedDoc.filePath != null && !generatedDoc.filePath.isEmpty()) attachToolDocumentTile(bubble, generatedDoc);
         } else {
             bubble.contentView.setTextColor(UiKit.MUTED);
             bubble.contentView.setText("(본문 없음)");
@@ -1875,7 +1920,7 @@ public class MainActivity extends Activity {
         toast(pdf ? "PDF 문서를 생성하는 중…" : "Word 문서를 생성하는 중…");
         app.io.execute(new Runnable() { @Override public void run() {
             Throwable failure = null; int pages = 0;
-            try (java.io.OutputStream out = getContentResolver().openOutputStream(destination, "w")) { if (out == null) throw new Exception("저장 위치를 열 수 없습니다."); if (pdf) pages = DocumentExporter.renderPdf(markdown, out); else DocumentExporter.writeDocx(markdown, out); out.flush(); }
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(destination, "w")) { if (out == null) throw new Exception("저장 위치를 열 수 없습니다."); if (pdf) pages = DocumentExporter.renderPdf(MainActivity.this, markdown, out); else DocumentExporter.writeDocx(markdown, out); out.flush(); }
             catch (Throwable t) { failure = t; }
             final Throwable error = failure; final int pageCount = pages;
             app.main.post(new Runnable() { @Override public void run() {
@@ -2035,6 +2080,26 @@ private void startNewChat() {
                 buffer.append(text, reasoning);
                 queuePaint(bubble, buffer);
             }
+            @Override public void onToolStatus(final String status) {
+                StreamKeepAliveService.setActivityStatus(status);
+                app.main.post(new Runnable() { @Override public void run() {
+                    if (!streaming || activeBubble != bubble) return;
+                    bubble.toolRunning = true;
+                    bubble.errorView.setTextColor(UiKit.PRIMARY_INK);
+                    bubble.errorView.setText("⚙ " + status);
+                    bubble.errorView.setVisibility(View.VISIBLE);
+                }});
+            }
+            @Override public void onToolDocument(final AppModels.DocumentAttachment document) {
+                if (document == null) return;
+                assistant.documents.add(document);
+                app.main.post(new Runnable() { @Override public void run() {
+                    if (streaming && activeBubble == bubble) {
+                        attachToolDocumentTile(bubble, document);
+                        saveHistory(provider);
+                    }
+                }});
+            }
         };
         app.io.execute(new Runnable() {
             @Override public void run() {
@@ -2065,7 +2130,7 @@ private void startNewChat() {
                         String token = app.freshOpenCodeToken();
                         OpenCodeSession session = app.accounts.getOpenCode();
                         if (session == null) throw new ApiException("OpenCode 로그인이 필요합니다.", 401, "login_required");
-                        OpenCodeApi.streamChat(token, session.orgId, model, history, conversationId, effort, control, sink);
+                        OpenCodeApi.streamChat(MainActivity.this, token, session.orgId, model, history, conversationId, effort, control, sink);
                     }
                     error = null; break;
                 } catch (Throwable t) {
@@ -2105,6 +2170,7 @@ private void startNewChat() {
 
     private void finishStreaming(StreamControl control, Throwable error) {
         if (!streaming || control != activeControl) return;
+        StreamKeepAliveService.setActivityStatus(null);
         final ChatBubble bubble = activeBubble;
         final StreamBuffer buffer = activeBuffer;
         final String provider = activeProvider;
@@ -4043,6 +4109,9 @@ private void activateDynamic(AppModels.DynamicProviderSession s) {
             toast(now ? "백그라운드 응답 연결을 켰습니다. 알림창에 ForOauth 연결이 유지됩니다." : "백그라운드 응답을 껐습니다.");
         }});
         LinearLayout.LayoutParams bglp = UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); bglp.topMargin = UiKit.dp(8); sheet.addView(bgToggle, bglp);
+        TextView updateButton = UiKit.outlineButton(this, "GitHub 업데이트 확인", UiKit.PRIMARY_INK, UiKit.OUTLINE);
+        updateButton.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { UpdateManager.check(MainActivity.this, true); } });
+        LinearLayout.LayoutParams ulp = UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); ulp.topMargin = UiKit.dp(8); sheet.addView(updateButton, ulp);
         final TextView bgStatus = UiKit.text(this, keepAliveDiagnostics(), 11.5f, UiKit.MUTED);
         bgStatus.setLineSpacing(UiKit.dpF(3f), 1f); bgStatus.setPadding(UiKit.dp(10), UiKit.dp(8), UiKit.dp(10), UiKit.dp(8));
         LinearLayout.LayoutParams bslp = UiKit.lp(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); bslp.topMargin = UiKit.dp(6); sheet.addView(bgStatus, bslp);

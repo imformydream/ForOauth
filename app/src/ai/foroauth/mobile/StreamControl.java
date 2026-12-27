@@ -11,6 +11,12 @@ public final class StreamControl {
 
     public interface Sink {
         void onDelta(String text, boolean reasoning);
+        /** OpenAI Chat Completions streamed function fragments. Adapters that do not handle tools may ignore these. */
+        default void onToolCallDelta(int index, String id, String name, String argumentsFragment) {}
+        /** Human-readable progress for a running local tool. */
+        default void onToolStatus(String status) {}
+        /** A locally generated document to attach to the active assistant message. */
+        default void onToolDocument(AppModels.DocumentAttachment document) {}
     }
 
     public void attach(HttpURLConnection conn) {

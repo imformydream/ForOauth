@@ -2,6 +2,32 @@
 
 All notable changes are documented here and in GitHub Releases.
 
+## 1.8.5 — 2026-12-28
+
+### Tool Calling completion and PDF rendering polish
+- Chat Completions, Responses and Anthropic streaming tool loops connected through LocalToolRegistry and LocalToolAccumulator.
+- Conditional tools/system instructions, maximum six rounds, cancellation, progress notifications, generated PDF auto-attachment and 400 fallback.
+- Generated PDF file paths persisted; tiles open Android system save picker to download PDF.
+- PDF export renders fenced code, headings, quotes, task lists and real bordered tables with wrapped cells, alternating rows and alignment.
+- GitHub update checker downloads signed APK with progress.
+
+## 1.7.1 — 2026-12-28
+
+### Local PDF asset and tool engines (checkpoint)
+- Embedded PDF image extraction into app-private JPEG assets with validated asset IDs.
+- Native Markdown local:// image blocks with fullscreen preview and missing-image fallback.
+- A4 PDF export inserts local images with aspect ratio, page-break handling and bitmap recycling.
+- Added LocalPdfTools crop_pdf_region (normalized coordinates, clamp, cache asset) and create_pdf (local generated PDF).
+- Protocol-level tool-call loops are not yet connected; these engines are not exposed to models yet.
+
+## 1.6.0 — 2026-12-28
+
+### In-app GitHub update checker
+- Checks the public Releases API at startup and via Account → GitHub 업데이트 확인.
+- Shows current/new version and release notes; downloads the APK with progress and opens the Android installer through a read-only FileProvider-style ContentProvider.
+- Added REQUEST_INSTALL_PACKAGES and R8 keep rule for UpdateManager.ApkProvider.
+- README Korean/English feature sections and version metadata synchronized.
+
 ## 1.5.0 — 2026-12-28
 
 ### On-device assistant document generation

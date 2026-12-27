@@ -2,6 +2,7 @@
 -keep class ai.foroauth.mobile.ForOauthApp { *; }
 -keep class ai.foroauth.mobile.MainActivity { *; }
 -keep class ai.foroauth.mobile.StreamKeepAliveService { *; }
+-keep class ai.foroauth.mobile.UpdateManager$ApkProvider { *; }
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 -repackageclasses 'c'

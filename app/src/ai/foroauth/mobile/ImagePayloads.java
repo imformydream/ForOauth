@@ -5,6 +5,7 @@ import org.json.JSONObject;
 
 import ai.foroauth.mobile.AppModels.ChatMessage;
 import ai.foroauth.mobile.AppModels.ImageAttachment;
+import ai.foroauth.mobile.AppModels.DocumentAttachment;
 
 /** Wire-format builders for image-bearing user turns across OpenAI, Responses and Anthropic protocols. */
 public final class ImagePayloads {
@@ -20,6 +21,7 @@ public final class ImagePayloads {
         for (AppModels.DocumentAttachment d : m.documents) {
             if (b.length() > 0) b.append("\n\n");
             b.append("[첨부 파일: ").append(d.name).append(" · ").append(d.mime).append("]\n```\n").append(d.text).append("\n```");
+            if (d.docId != null && !d.docId.isEmpty()) { b.append("\n[LOCAL PDF METADATA doc_id=").append(d.docId).append(" total_pages=").append(d.totalPages); if (!d.assets.isEmpty()) { b.append(" images:"); for (DocumentAttachment.AssetInfo a : d.assets) b.append(" local://").append(a.id).append("(page=").append(a.page).append(",").append(a.width).append("x").append(a.height).append(")").append(","); } b.append("]"); }
         }
         return b.toString();
     }

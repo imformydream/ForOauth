@@ -56,6 +56,11 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 - DOCX·XLSX·PPTX·ODF·EPUB·RTF 및 텍스트·코드 파일에서 내용 추출
 - 첨부한 문서를 탭하면 추출 텍스트 또는 PDF 페이지를 스크롤해서 조회
 
+**로딩 표시**
+
+- PDF·문서·이미지를 처리하는 동안 첨부 영역에 회전형 스피너와 처리 상태·파일 개수를 표시
+- 처리 중에는 입력창 안내가 로딩 상태로 바뀌고 전송·첨부 버튼이 비활성화
+
 **Markdown 표시**
 
 - 제목, 굵게, 기울임, 취소선, 인라인 코드, 코드블록과 코드 복사 버튼
@@ -84,6 +89,14 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 - 응답이 완료되거나 취소되면 알림과 서비스 종료
 - `계정` 화면에서 백그라운드 응답 켜기·끄기 설정
 
+**GitHub 자동 업데이트 확인**
+
+- 앱 시작 시 공개 GitHub Releases에서 최신 버전 확인
+- 새 버전이 있으면 현재 버전·버전 코드·변경 사항을 안내하고 `업데이트 다운로드` 제공
+- APK 다운로드 진행률·용량 표시 후 Android 시스템 설치 화면으로 연결
+- `계정` 화면의 `GitHub 업데이트 확인` 버튼으로 수동 확인 가능
+- GitHub API 오류·네트워크 오류 시 일반 대화 기능은 영향받지 않음
+
 ### 개인정보와 보안
 
 - 자격 증명·대화 내용·첨부 정보를 Android Keystore 기반 AES-256-GCM으로 기기에 암호화 저장
@@ -97,7 +110,7 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 
 ### 설치
 
-1. [Releases](../../releases)에서 `ForOauth-1.5.0.apk` 다운로드
+1. [Releases](../../releases)에서 `ForOauth-1.8.5.apk` 다운로드
 2. Android 8.0(API 26) 이상 기기에 설치
 3. 상단 제공자 영역을 탭해 OAuth 또는 API 키로 제공자 연결
 4. 백그라운드 응답 알림을 받으려면 Android 알림 권한 허용
@@ -108,7 +121,7 @@ Android 13 공식 에뮬레이터에 release APK를 설치해 직접 실행한 �
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 128 -VersionName '1.5.0'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build-aab.ps1 -VersionCode 140 -VersionName '1.8.5'
 ```
 
 서명키와 비밀번호는 저장소에 포함되지 않습니다.
@@ -120,7 +133,7 @@ $env:FOROAUTH_KEY_PASSWORD = '...'
 $env:FOROAUTH_KEY_ALIAS = 'upload'
 ```
 
-### 이번 버전 `1.5.0` 변경 사항
+### 이번 버전 `1.8.5` 변경 사항
 
 **릴리스·공개 품질**
 
@@ -164,7 +177,7 @@ $env:FOROAUTH_KEY_ALIAS = 'upload'
 
 - Application ID `ai.foroauth.mobile`
 - Java 패키지 `ai.foroauth.mobile`
-- `versionName 1.5.0`, `versionCode 128`
+- `versionName 1.8.5`, `versionCode 140`
 - `minSdk 26`, `targetSdk 35`
 - MIT License
 
@@ -215,10 +228,12 @@ Captured from the release APK running on a clean Android 13 emulator. No account
 - DOCX, XLSX, PPTX, ODF, EPUB, RTF, text and code extraction
 - Tap an attached document to read its extracted text or rendered PDF pages
 
-**로딩 표시**
+**Document generation and export**
 
-- PDF·문서 여러 개를 선택하면 첨부 영역에 회전하는 진행 스피너와 `PDF·문서 불러오는 중…`, 처리 파일 수를 표시
-- 처리 중에는 입력창 안내가 로딩 상태로 바뀌고 전송·첨부 버튼이 비활성화
+- Save any completed answer as a real PDF or Word document through Android's system save picker
+- Native A4 multi-page PDF with Korean system font, headings, wrapped body text, lists, table text and page numbers
+- Standard Office Open XML DOCX with styled headings/body paragraphs and UTF-8 Korean
+- Processing happens locally without a document-generation server or external Office SDK
 
 **Markdown**
 
@@ -240,6 +255,14 @@ Captured from the release APK running on a clean Android 13 emulator. No account
 - Removes notifications and stops the service when generation finishes or is cancelled
 - Background response can be turned on or off from the Account screen
 
+**Automatic GitHub update checks**
+
+- Checks the public GitHub Releases feed when the app starts
+- Shows the installed version, latest release tag and release notes when an update exists
+- `Download update` streams the APK with progress and size, then opens Android's system installation screen
+- Manual `Check GitHub updates` action in the Account sheet
+- Rate-limit or network failures never block normal chat usage
+
 ### Privacy and security
 
 - Credentials, conversation content and attachment metadata are encrypted at rest with AES-256-GCM using Android Keystore
@@ -253,13 +276,13 @@ Captured from the release APK running on a clean Android 13 emulator. No account
 
 ### Install
 
-Download `ForOauth-1.5.0.apk` from [Releases](../../releases), install on Android 8.0 (API 26) or later, then choose a provider at the top of the home screen.
+Download `ForOauth-1.8.5.apk` from [Releases](../../releases), install on Android 8.0 (API 26) or later, then choose a provider at the top of the home screen.
 
 ### Build and package
 
 Requirements: Windows PowerShell, JDK 17, Android SDK build-tools 35.0.0 and platform `android-35`. See the Korean build section for commands and signing environment variables. Signing keys and passwords are not included in the repository.
 
-### What changed in `1.5.0`
+### What changed in `1.8.5`
 
 **Release and repository quality**
 
@@ -303,7 +326,7 @@ Requirements: Windows PowerShell, JDK 17, Android SDK build-tools 35.0.0 and pla
 
 - Application ID `ai.foroauth.mobile`
 - Java package: `ai.foroauth.mobile`
-- Version: `1.5.0` (versionCode `121`)
+- Version: `1.8.5` (versionCode `129`)
 - minSdk `26`, targetSdk `35`
 - License: MIT
 

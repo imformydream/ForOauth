@@ -28,6 +28,11 @@ import java.util.zip.ZipInputStream;
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
 import com.tom_roush.pdfbox.pdmodel.PDDocument;
 import com.tom_roush.pdfbox.text.PDFTextStripper;
+import com.tom_roush.pdfbox.pdmodel.PDResources;
+import com.tom_roush.pdfbox.pdmodel.PDPage;
+import com.tom_roush.pdfbox.pdmodel.graphics.PDXObject;
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject;
+import com.tom_roush.pdfbox.cos.COSName;
 
 import ai.foroauth.mobile.AppModels.DocumentAttachment;
 import ai.foroauth.mobile.AppModels.ImageAttachment;
@@ -138,14 +143,35 @@ public final class DocumentExtractor {
             }
         } finally { if (renderer != null) renderer.close(); pfd.close(); }
         if (out.pages.isEmpty()) throw new Exception("PDF 페이지를 이미지로 변환하지 못했습니다.");
-        String extracted = "";
+        String extracted = ""; final String docId = "doc_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12); final List<DocumentAttachment.AssetInfo> assets = new ArrayList<>();
         try {
             PDFBoxResourceLoader.init(context.getApplicationContext());
             InputStream textIn = context.getContentResolver().openInputStream(uri);
             if (textIn != null) {
                 PDDocument pdf = null;
-                try { pdf = PDDocument.load(textIn); PDFTextStripper stripper = new PDFTextStripper(); stripper.setSortByPosition(true); stripper.setLineSeparator("\n"); extracted = stripper.getText(pdf).trim(); }
-                finally { if (pdf != null) try { pdf.close(); } catch (Exception ignored) {} textIn.close(); }
+                try {
+                    pdf = PDDocument.load(textIn); PDFTextStripper stripper = new PDFTextStripper(); stripper.setSortByPosition(true); stripper.setLineSeparator("\n"); extracted = stripper.getText(pdf).trim();
+                    int pages = Math.min(totalPages, pdf.getNumberOfPages());
+                    for (int p = 0; p < pages; p++) {
+                        try {
+                            PDPage pd = pdf.getPage(p); PDResources resources = pd.getResources(); if (resources == null) continue; int idx = 0;
+                            for (COSName objName : resources.getXObjectNames()) {
+                                PDXObject xo;
+                                try { xo = resources.getXObject(objName); } catch (Throwable skip) { continue; }
+                                if (!(xo instanceof PDImageXObject)) continue;
+                                PDImageXObject image = (PDImageXObject) xo; int iw = image.getWidth(), ih = image.getHeight(); if (iw < 64 || ih < 64) continue;
+                                Bitmap ib = null;
+                                try {
+                                    ib = image.getImage(); if (ib == null) continue;
+                                    if (Math.max(ib.getWidth(), ib.getHeight()) > 1600) { float s = 1600f / Math.max(ib.getWidth(), ib.getHeight()); Bitmap scaled = Bitmap.createScaledBitmap(ib, Math.max(1, Math.round(ib.getWidth() * s)), Math.max(1, Math.round(ib.getHeight() * s)), true); ib.recycle(); ib = scaled; }
+                                    String id = docId + "_p" + (p + 1) + "_img" + idx; idx++;
+                                    LocalAssetStore.saveBitmap(context, id, ib); assets.add(new DocumentAttachment.AssetInfo(id, p + 1, ib.getWidth(), ib.getHeight(), "PDF p" + (p + 1) + " image " + idx));
+                                } catch (Throwable ignoreImage) { if (ib != null && !ib.isRecycled()) ib.recycle(); }
+                                finally { if (ib != null && !ib.isRecycled()) ib.recycle(); }
+                            }
+                        } catch (Throwable ignorePage) {}
+                    }
+                } catch (Throwable ignoreScan) {} finally { if (pdf != null) try { pdf.close(); } catch (Exception ignored) {} textIn.close(); }
             }
         } catch (Throwable ignored) { extracted = ""; }
         out.hasExtractedText = extracted != null && extracted.trim().length() > 0;
@@ -153,7 +179,7 @@ public final class DocumentExtractor {
         body.append("[PDF 문서 첨부: ").append(name).append(" · 전체 ").append(totalPages).append("페이지]");
         if (out.hasExtractedText) body.append("\n[PDF 텍스트 레이어 추출 결과]\n").append(extracted).append("\n[추출 텍스트 끝]");
         else body.append("\n(이 PDF에는 추출 가능한 텍스트 레이어가 없습니다. 스캔 이미지 PDF는 페이지 이미지가 모델에 자동 전송되지 않으므로 내용을 읽게 하려면 OCR 텍스트를 함께 제공해야 합니다. 페이지 미리보기는 첨부 문서를 탭해 기기에서 확인할 수 있습니다.)");
-        out.document = new DocumentAttachment(name, "application/pdf", limit(body.toString()));
+        out.document = new DocumentAttachment(name, "application/pdf", limit(body.toString())); out.document.docId = docId; out.document.totalPages = totalPages; out.document.assets.addAll(assets);
     }
 
     private static String readEntry(ZipInputStream zip, int limit) throws Exception {

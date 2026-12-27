@@ -1,5 +1,6 @@
 package ai.foroauth.mobile;
 
+import android.content.Context;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -465,14 +466,14 @@ public final class OpenCodeApi {
         return m;
     }
 
-    public static void streamChat(String accessToken, String orgId, ModelInfo model, List<ChatMessage> history,
+    public static void streamChat(Context context, String accessToken, String orgId, ModelInfo model, List<ChatMessage> history,
                                   String conversationId, String effort, StreamControl control, StreamControl.Sink sink) throws Exception {
         if ("anthropic".equals(model.protocol)) {
-            streamAnthropic(accessToken, orgId, model, history, conversationId, effort, control, sink);
+            streamAnthropic(context, accessToken, orgId, model, history, conversationId, effort, control, sink);
         } else if ("responses".equals(model.protocol)) {
-            streamResponses(accessToken, orgId, model, history, conversationId, effort, control, sink);
+            streamResponses(context, accessToken, orgId, model, history, conversationId, effort, control, sink);
         } else {
-            streamCompletions(accessToken, orgId, model, history, conversationId, effort, control, sink);
+            streamCompletions(context, accessToken, orgId, model, history, conversationId, effort, control, sink);
         }
     }
 
@@ -488,199 +489,184 @@ public final class OpenCodeApi {
         return headers;
     }
 
-    private static void streamCompletions(String token, String orgId, ModelInfo model, List<ChatMessage> history,
-                                          String conversationId, String effort, StreamControl control, StreamControl.Sink sink) throws Exception {
-        JSONObject body = new JSONObject();
-        body.put("model", model.id);
-        body.put("stream", true);
-        if (effort != null && !effort.isEmpty() && !"auto".equals(effort)) body.put("reasoning_effort", effort);
-        JSONArray messages = new JSONArray();
+    private static boolean toolUnsupported(ApiException e) { return e.status == 400 || e.status == 422; }
+
+    private static void streamCompletions(final Context context, String token, String orgId, final ModelInfo model, final List<ChatMessage> history,
+            String conversationId, String effort, final StreamControl control, final StreamControl.Sink sink) throws Exception {
+        boolean toolOffered = context != null && LocalToolRegistry.shouldEnable(history);
+        final JSONArray baseMessages = new JSONArray();
         for (ChatMessage m : history) {
             if ("assistant".equals(m.role) && m.content.isEmpty()) continue;
             JSONObject msg = ImagePayloads.openAiMessage(m, true);
-            if ("assistant".equals(m.role) && m.reasoning != null && !m.reasoning.isEmpty()) {
-                msg.put("reasoning_content", m.reasoning);
+            if ("assistant".equals(m.role) && m.reasoning != null && !m.reasoning.isEmpty()) msg.put("reasoning_content", m.reasoning);
+            baseMessages.put(msg);
+        }
+        JSONArray messages = baseMessages;
+        final LocalToolAccumulator accumulator = new LocalToolAccumulator();
+        while (true) {
+            control.throwIfCancelled();
+            JSONObject body = new JSONObject(); body.put("model", model.id); body.put("stream", true);
+            if (effort != null && !effort.isEmpty() && !"auto".equals(effort)) body.put("reasoning_effort", effort);
+            JSONArray sentMessages = new JSONArray();
+            if (toolOffered) { JSONObject sys = new JSONObject(); sys.put("role", "system"); sys.put("content", LocalToolRegistry.systemInstruction(true)); sentMessages.put(sys); }
+            for (int mi = 0; mi < messages.length(); mi++) sentMessages.put(messages.get(mi));
+            body.put("messages", sentMessages);
+            if (toolOffered) { body.put("tools", LocalToolRegistry.chatCompletionsTools()); body.put("tool_choice", "auto"); }
+            accumulator.clear(); final boolean[] emitted = {false};
+            StreamControl.Sink roundSink = new StreamControl.Sink() {
+                @Override public void onDelta(String text, boolean reasoning) { emitted[0] = true; sink.onDelta(text, reasoning); }
+                @Override public void onToolCallDelta(int index, String id, String name, String fragment) { accumulator.onDelta(index, id, name, fragment); }
+            };
+            try {
+                OpenAiSse.streamChat(ORIGIN + "/inference/go/openai/v1/chat/completions", openAiHeaders(token, orgId, conversationId), body, control, roundSink);
+            } catch (ApiException e) {
+                if (toolOffered && accumulator.rounds() == 0 && !emitted[0] && toolUnsupported(e)) { toolOffered = false; messages = baseMessages; accumulator.clear(); continue; }
+                throw e;
             }
-            messages.put(msg);
-        }
-        body.put("messages", messages);
-        OpenAiSse.streamChat(ORIGIN + "/inference/go/openai/v1/chat/completions",
-                openAiHeaders(token, orgId, conversationId), body, control, sink);
-    }
-
-    private static void streamResponses(final String token, final String orgId, ModelInfo model, List<ChatMessage> history,
-                                        final String conversationId, String effort, final StreamControl control, final StreamControl.Sink sink) throws Exception {
-        JSONObject body = new JSONObject();
-        body.put("model", model.id);
-        body.put("stream", true);
-        body.put("store", false);
-        if (effort != null && !effort.isEmpty() && !"auto".equals(effort)) {
-            JSONObject reasoning = new JSONObject();
-            reasoning.put("effort", "none".equals(effort) ? "none" : effort);
-            body.put("reasoning", reasoning);
-        }
-        int cap = model.maxOutput > 0 ? Math.min(model.maxOutput, 32768) : 16384;
-        body.put("max_output_tokens", Math.max(1024, cap));
-        JSONArray input = new JSONArray();
-        for (ChatMessage m : history) {
-            if ("assistant".equals(m.role) && m.content.isEmpty()) continue;
-            input.put(ImagePayloads.responsesMessage(m, true));
-        }
-        body.put("input", input);
-        Map<String, String> headers = openAiHeaders(token, orgId, conversationId);
-        HttpURLConnection connection = Sse.openJsonPost(ORIGIN + "/inference/go/openai/v1/responses", headers, body, control, "OpenCode 응답 스트림");
-        final boolean[] emitted = {false};
-        try {
-            Sse.consume(connection.getInputStream(), control, new Sse.Handler() {
-                @Override
-                public boolean onData(String data) throws Exception {
-                    String trimmed = data.trim();
-                    if (trimmed.isEmpty() || "[DONE]".equals(trimmed)) return "[DONE]".equals(trimmed);
-                    JSONObject obj;
-                    try {
-                        obj = new JSONObject(trimmed);
-                    } catch (Exception ignored) {
-                        return false;
-                    }
-                    String type = obj.optString("type", "");
-                    if ("response.output_text.delta".equals(type)) {
-                        String delta = obj.optString("delta", "");
-                        if (!delta.isEmpty()) {
-                            emitted[0] = true;
-                            sink.onDelta(delta, false);
-                        }
-                    } else if (type.startsWith("response.reasoning") && type.endsWith(".delta")) {
-                        String delta = obj.optString("delta", "");
-                        if (!delta.isEmpty()) {
-                            emitted[0] = true;
-                            sink.onDelta(delta, true);
-                        }
-                    } else if ("response.failed".equals(type)) {
-                        JSONObject resp = obj.optJSONObject("response");
-                        JSONObject err = resp != null ? resp.optJSONObject("error") : null;
-                        String message = err != null ? err.optString("message", err.toString()) : "OpenCode 응답이 실패했습니다.";
-                        String code = err != null ? err.optString("code", "") : "";
-                        throw new ApiException(message, 200, code);
-                    } else if ("error".equals(type)) {
-                        JSONObject err = obj.optJSONObject("error");
-                        String message = err != null ? err.optString("message", err.toString()) : obj.optString("message", "OpenCode 스트림 오류");
-                        String code = err != null ? err.optString("code", "") : "";
-                        throw new ApiException(message, 200, code);
-                    } else if ("response.completed".equals(type)) {
-                        if (!emitted[0]) {
-                            JSONObject resp = obj.optJSONObject("response");
-                            JSONArray output = resp != null ? resp.optJSONArray("output") : null;
-                            if (output != null) {
-                                for (int i = 0; i < output.length(); i++) {
-                                    JSONObject item = output.optJSONObject(i);
-                                    if (item == null) continue;
-                                    JSONArray content = item.optJSONArray("content");
-                                    if (content != null) {
-                                        for (int j = 0; j < content.length(); j++) {
-                                            JSONObject part = content.optJSONObject(j);
-                                            if (part != null && "output_text".equals(part.optString("type")) && !part.optString("text").isEmpty()) {
-                                                sink.onDelta(part.optString("text"), false);
-                                                emitted[0] = true;
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        return true;
-                    }
-                    return false;
-                }
-            });
-        } finally {
-            control.clear();
-            connection.disconnect();
+            control.throwIfCancelled();
+            List<LocalToolAccumulator.Call> pending = accumulator.snapshot();
+            if (pending.isEmpty()) return;
+            if (accumulator.exhausted()) throw new ApiException("도구 호출이 최대 6라운드에 도달해 중단했습니다.", 400, "tool_round_limit");
+            accumulator.beginRound();
+            JSONObject assistant = new JSONObject(); assistant.put("role", "assistant"); assistant.put("content", ""); assistant.put("tool_calls", accumulator.chatCompletionsCalls()); messages.put(assistant);
+            for (LocalToolAccumulator.Call call : pending) {
+                control.throwIfCancelled();
+                String status = "create_pdf".equals(call.name) ? "PDF 문서 생성 중…" : ("crop_pdf_region".equals(call.name) ? "PDF 영역 자르는 중…" : "로컬 도구 실행 중…");
+                sink.onToolStatus(status);
+                LocalToolRegistry.lastCreatedDocument = null;
+                JSONObject result = accumulator.execute(context, history, call);
+                control.throwIfCancelled();
+                AppModels.DocumentAttachment created = LocalToolRegistry.lastCreatedDocument; LocalToolRegistry.lastCreatedDocument = null;
+                if (created != null) sink.onToolDocument(created);
+                JSONObject toolMessage = new JSONObject(); toolMessage.put("role", "tool"); toolMessage.put("tool_call_id", call.id); toolMessage.put("content", result.toString()); messages.put(toolMessage);
+            }
+            // Next iteration requests the model's continuation with assistant tool_calls and role:tool results in messages.
         }
     }
-
-    private static void streamAnthropic(String token, String orgId, ModelInfo model, List<ChatMessage> history,
-                                        String conversationId, String effort, StreamControl control, final StreamControl.Sink sink) throws Exception {
-        JSONObject body = new JSONObject();
-        body.put("model", model.id);
-        int cap = model.maxOutput > 0 ? Math.min(model.maxOutput, 32768) : 16384;
-        body.put("max_tokens", Math.max(1024, cap));
-        body.put("stream", true);
-        if (effort != null && !effort.isEmpty() && !"auto".equals(effort)) {
-            if ("none".equals(effort)) {
-                JSONObject thinking = new JSONObject();
-                thinking.put("type", "disabled");
-                body.put("thinking", thinking);
-            } else {
-                JSONObject thinking = new JSONObject();
-                thinking.put("type", "adaptive");
-                body.put("thinking", thinking);
-                JSONObject outputConfig = new JSONObject();
-                outputConfig.put("effort", effort);
-                body.put("output_config", outputConfig);
-            }
-        }
-        JSONArray messages = new JSONArray();
-        for (ChatMessage m : history) {
-            if ("assistant".equals(m.role) && m.content.isEmpty()) continue;
-            messages.put(ImagePayloads.anthropicMessage(m, true));
-        }
-        body.put("messages", messages);
-        Map<String, String> headers = new LinkedHashMap<>();
-        headers.put("x-api-key", token);
-        headers.put("anthropic-version", "2023-06-01");
-        headers.put("Content-Type", "application/json; charset=utf-8");
-        headers.put("Accept", "text/event-stream");
-        headers.put("x-opencode-org-id", orgId);
-        headers.put("x-opencode-client", CLIENT_TAG);
-        headers.put("x-opencode-request", UUID.randomUUID().toString());
-        headers.put("x-opencode-session", conversationId);
-        HttpURLConnection connection = Sse.openJsonPost(ORIGIN + "/inference/go/anthropic/v1/messages", headers, body, control, "OpenCode Claude 스트림");
-        try {
-            Sse.consume(connection.getInputStream(), control, new Sse.Handler() {
-                @Override
-                public boolean onData(String data) throws Exception {
-                    String trimmed = data.trim();
-                    if (trimmed.isEmpty()) return false;
-                    JSONObject obj;
-                    try {
-                        obj = new JSONObject(trimmed);
-                    } catch (Exception ignored) {
+    private static void streamResponses(final Context context, final String token, final String orgId, final ModelInfo model, final List<ChatMessage> history,
+            final String conversationId, String effort, final StreamControl control, final StreamControl.Sink sink) throws Exception {
+        boolean toolOffered = context != null && LocalToolRegistry.shouldEnable(history);
+        final JSONArray baseInput = new JSONArray();
+        for (ChatMessage m : history) { if ("assistant".equals(m.role) && m.content.isEmpty()) continue; baseInput.put(ImagePayloads.responsesMessage(m, true)); }
+        JSONArray input = baseInput;
+        final LocalToolAccumulator accumulator = new LocalToolAccumulator();
+        while (true) {
+            control.throwIfCancelled();
+            JSONObject body = new JSONObject(); body.put("model", model.id); body.put("stream", true); body.put("store", false);
+            if (effort != null && !effort.isEmpty() && !"auto".equals(effort)) { JSONObject reasoning = new JSONObject(); reasoning.put("effort", "none".equals(effort) ? "none" : effort); body.put("reasoning", reasoning); }
+            int cap = model.maxOutput > 0 ? Math.min(model.maxOutput, 32768) : 16384; body.put("max_output_tokens", Math.max(1024, cap)); body.put("input", input);
+            if (toolOffered) { body.put("tools", LocalToolRegistry.responsesTools()); body.put("tool_choice", "auto"); body.put("instructions", LocalToolRegistry.systemInstruction(true)); }
+            Map<String, String> headers = openAiHeaders(token, orgId, conversationId);
+            accumulator.clear(); final boolean[] emitted = {false}; final java.util.Set<Integer> argumentDeltas = new java.util.HashSet<>();
+            HttpURLConnection connection;
+            try { connection = Sse.openJsonPost(ORIGIN + "/inference/go/openai/v1/responses", headers, body, control, "OpenCode 응답 스트림"); }
+            catch (ApiException e) { if (toolOffered && accumulator.rounds() == 0 && !emitted[0] && toolUnsupported(e)) { toolOffered = false; input = baseInput; accumulator.clear(); continue; } throw e; }
+            try {
+                Sse.consume(connection.getInputStream(), control, new Sse.Handler() {
+                    @Override public boolean onData(String data) throws Exception {
+                        String trimmed = data.trim(); if (trimmed.isEmpty() || "[DONE]".equals(trimmed)) return "[DONE]".equals(trimmed);
+                        JSONObject obj; try { obj = new JSONObject(trimmed); } catch (Exception ignored) { return false; }
+                        String type = obj.optString("type", "");
+                        if ("response.output_text.delta".equals(type)) { String delta = obj.optString("delta", ""); if (!delta.isEmpty()) { emitted[0] = true; sink.onDelta(delta, false); } }
+                        else if (type.startsWith("response.reasoning") && type.endsWith(".delta")) { String delta = obj.optString("delta", ""); if (!delta.isEmpty()) { emitted[0] = true; sink.onDelta(delta, true); } }
+                        else if ("response.output_item.added".equals(type)) { JSONObject item = obj.optJSONObject("item"); if (item != null && "function_call".equals(item.optString("type", ""))) { int index = obj.optInt("output_index", 0); String cid = item.optString("call_id", item.optString("id", "")); String name = item.optString("name", ""); String initial = item.optString("arguments", ""); accumulator.onDelta(index, cid, name, initial); if (!initial.isEmpty()) argumentDeltas.add(index); } }
+                        else if ("response.function_call_arguments.delta".equals(type)) { int index = obj.optInt("output_index", 0); String delta = obj.optString("delta", ""); if (!delta.isEmpty()) { argumentDeltas.add(index); accumulator.onDelta(index, "", "", delta); } }
+                        else if ("response.function_call_arguments.done".equals(type)) { int index = obj.optInt("output_index", 0); String full = obj.optString("arguments", ""); if (!full.isEmpty() && !argumentDeltas.contains(index)) accumulator.onDelta(index, "", "", full); }
+                        else if ("response.failed".equals(type)) { JSONObject resp = obj.optJSONObject("response"); JSONObject err = resp != null ? resp.optJSONObject("error") : null; String message = err != null ? err.optString("message", err.toString()) : "OpenCode 응답이 실패했습니다."; String code = err != null ? err.optString("code", "") : ""; throw new ApiException(message, 200, code); }
+                        else if ("error".equals(type)) { JSONObject err = obj.optJSONObject("error"); String message = err != null ? err.optString("message", err.toString()) : obj.optString("message", "OpenCode 스트림 오류"); String code = err != null ? err.optString("code", "") : ""; throw new ApiException(message, 200, code); }
+                        else if ("response.completed".equals(type)) {
+                            if (!emitted[0]) { JSONObject resp = obj.optJSONObject("response"); JSONArray output = resp != null ? resp.optJSONArray("output") : null; if (output != null) for (int i = 0; i < output.length(); i++) { JSONObject item = output.optJSONObject(i); if (item == null) continue; JSONArray content = item.optJSONArray("content"); if (content == null) continue; for (int j = 0; j < content.length(); j++) { JSONObject part = content.optJSONObject(j); if (part != null && "output_text".equals(part.optString("type")) && !part.optString("text").isEmpty()) { sink.onDelta(part.optString("text"), false); emitted[0] = true; } } } }
+                            return true;
+                        }
                         return false;
                     }
-                    String type = obj.optString("type", "");
-                    if ("content_block_delta".equals(type)) {
-                        JSONObject delta = obj.optJSONObject("delta");
-                        if (delta != null) {
-                            String dtype = delta.optString("type", "");
-                            if ("text_delta".equals(dtype)) {
-                                String text = delta.optString("text", "");
-                                if (!text.isEmpty()) sink.onDelta(text, false);
-                            } else if ("thinking_delta".equals(dtype)) {
-                                String thinking = delta.optString("thinking", "");
-                                if (!thinking.isEmpty()) sink.onDelta(thinking, true);
+                });
+            } finally { control.clear(); connection.disconnect(); }
+            control.throwIfCancelled();
+            List<LocalToolAccumulator.Call> pending = accumulator.snapshot(); if (pending.isEmpty()) return;
+            if (accumulator.exhausted()) throw new ApiException("도구 호출이 최대 6라운드에 도달해 중단했습니다.", 400, "tool_round_limit");
+            accumulator.beginRound();
+            JSONArray assistantItems = accumulator.responsesCalls(); for (int ai = 0; ai < assistantItems.length(); ai++) input.put(assistantItems.get(ai));
+            for (LocalToolAccumulator.Call call : pending) {
+                control.throwIfCancelled();
+                String status = "create_pdf".equals(call.name) ? "PDF 문서 생성 중…" : ("crop_pdf_region".equals(call.name) ? "PDF 영역 자르는 중…" : "로컬 도구 실행 중…"); sink.onToolStatus(status);
+                LocalToolRegistry.lastCreatedDocument = null; JSONObject result = accumulator.execute(context, history, call); control.throwIfCancelled();
+                AppModels.DocumentAttachment created = LocalToolRegistry.lastCreatedDocument; LocalToolRegistry.lastCreatedDocument = null; if (created != null) sink.onToolDocument(created);
+                JSONObject outItem = new JSONObject(); outItem.put("type", "function_call_output"); outItem.put("call_id", call.id); outItem.put("output", result.toString()); input.put(outItem);
+            }
+            // Next iteration sends accumulated function_call items plus function_call_output results to Responses.
+        }
+    }
+    private static void streamAnthropic(final Context context, final String token, final String orgId, final ModelInfo model, final List<ChatMessage> history,
+            final String conversationId, String effort, final StreamControl control, final StreamControl.Sink sink) throws Exception {
+        boolean toolOffered = context != null && LocalToolRegistry.shouldEnable(history);
+        final JSONArray baseMessages = new JSONArray();
+        for (ChatMessage m : history) { if ("assistant".equals(m.role) && m.content.isEmpty()) continue; baseMessages.put(ImagePayloads.anthropicMessage(m, true)); }
+        JSONArray messages = baseMessages;
+        final LocalToolAccumulator accumulator = new LocalToolAccumulator();
+        while (true) {
+            control.throwIfCancelled();
+            JSONObject body = new JSONObject();
+            body.put("model", model.id); int cap = model.maxOutput > 0 ? Math.min(model.maxOutput, 32768) : 16384; body.put("max_tokens", Math.max(1024, cap)); body.put("stream", true);
+            if (effort != null && !effort.isEmpty() && !"auto".equals(effort)) {
+                if ("none".equals(effort)) { JSONObject thinking = new JSONObject(); thinking.put("type", "disabled"); body.put("thinking", thinking); }
+                else { JSONObject thinking = new JSONObject(); thinking.put("type", "adaptive"); body.put("thinking", thinking); JSONObject outputConfig = new JSONObject(); outputConfig.put("effort", effort); body.put("output_config", outputConfig); }
+            }
+            body.put("messages", messages);
+            if (toolOffered) { body.put("tools", LocalToolRegistry.anthropicTools()); body.put("system", LocalToolRegistry.systemInstruction(true)); }
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("x-api-key", token); headers.put("anthropic-version", "2023-06-01"); headers.put("Content-Type", "application/json; charset=utf-8"); headers.put("Accept", "text/event-stream"); headers.put("x-opencode-org-id", orgId); headers.put("x-opencode-client", CLIENT_TAG); headers.put("x-opencode-request", UUID.randomUUID().toString()); headers.put("x-opencode-session", conversationId);
+            accumulator.clear(); final boolean[] emitted = {false}; final StringBuilder roundText = new StringBuilder(); final java.util.Set<Integer> argumentDeltas = new java.util.HashSet<>();
+            HttpURLConnection connection;
+            try { connection = Sse.openJsonPost(ORIGIN + "/inference/go/anthropic/v1/messages", headers, body, control, "OpenCode Claude 응답 스트림"); }
+            catch (ApiException e) { if (toolOffered && accumulator.rounds() == 0 && !emitted[0] && toolUnsupported(e)) { toolOffered = false; messages = baseMessages; accumulator.clear(); continue; } throw e; }
+            try {
+                Sse.consume(connection.getInputStream(), control, new Sse.Handler() {
+                    @Override public boolean onData(String data) throws Exception {
+                        String trimmed = data.trim(); if (trimmed.isEmpty()) return false;
+                        JSONObject obj; try { obj = new JSONObject(trimmed); } catch (Exception ignored) { return false; }
+                        String type = obj.optString("type", "");
+                        if ("content_block_delta".equals(type)) {
+                            JSONObject delta = obj.optJSONObject("delta");
+                            if (delta != null) {
+                                String dtype = delta.optString("type", "");
+                                if ("text_delta".equals(dtype)) { String text = delta.optString("text", ""); if (!text.isEmpty()) { emitted[0] = true; roundText.append(text); sink.onDelta(text, false); } }
+                                else if ("thinking_delta".equals(dtype)) { String thinking = delta.optString("thinking", ""); if (!thinking.isEmpty()) { emitted[0] = true; sink.onDelta(thinking, true); } }
+                                else if ("input_json_delta".equals(dtype)) { int index = obj.optInt("index", 0); String partial = delta.optString("partial_json", ""); if (!partial.isEmpty()) { argumentDeltas.add(index); accumulator.onDelta(index, "", "", partial); } }
                             }
-                        }
-                    } else if ("content_block_start".equals(type)) {
-                        JSONObject block = obj.optJSONObject("content_block");
-                        if (block != null) {
-                            String btype = block.optString("type", "");
-                            if ("text".equals(btype) && !block.optString("text", "").isEmpty()) sink.onDelta(block.optString("text", ""), false);
-                            if ("thinking".equals(btype) && !block.optString("thinking", "").isEmpty()) sink.onDelta(block.optString("thinking", ""), true);
-                        }
-                    } else if ("error".equals(type)) {
-                        JSONObject err = obj.optJSONObject("error");
-                        String message = err != null ? err.optString("message", err.toString()) : "Anthropic 스트림 오류";
-                        String code = err != null ? err.optString("type", "") : "";
-                        throw new ApiException(message, 200, code);
-                    } else if ("message_stop".equals(type)) {
-                        return true;
+                        } else if ("content_block_start".equals(type)) {
+                            JSONObject block = obj.optJSONObject("content_block"); int index = obj.optInt("index", 0);
+                            if (block != null) {
+                                String btype = block.optString("type", "");
+                                if ("text".equals(btype) && !block.optString("text", "").isEmpty()) { String text = block.optString("text", ""); emitted[0] = true; roundText.append(text); sink.onDelta(text, false); }
+                                else if ("thinking".equals(btype) && !block.optString("thinking", "").isEmpty()) { emitted[0] = true; sink.onDelta(block.optString("thinking", ""), true); }
+                                else if ("tool_use".equals(btype)) { JSONObject initial = block.optJSONObject("input"); String init = initial != null && initial.length() > 0 ? initial.toString() : ""; accumulator.onDelta(index, block.optString("id", ""), block.optString("name", ""), init); if (!init.isEmpty()) argumentDeltas.add(index); }
+                            }
+                        } else if ("content_block_stop".equals(type)) {
+                            control.throwIfCancelled();
+                        } else if ("error".equals(type)) { JSONObject err = obj.optJSONObject("error"); String message = err != null ? err.optString("message", err.toString()) : "Anthropic 스트림 오류"; String code = err != null ? err.optString("type", "") : ""; throw new ApiException(message, 200, code); }
+                        else if ("message_stop".equals(type)) return true;
+                        return false;
                     }
-                    return false;
-                }
-            });
-        } finally {
-            control.clear();
-            connection.disconnect();
+                });
+            } finally { control.clear(); connection.disconnect(); }
+            control.throwIfCancelled();
+            List<LocalToolAccumulator.Call> pending = accumulator.snapshot(); if (pending.isEmpty()) return;
+            if (accumulator.exhausted()) throw new ApiException("도구 호출이 최대 6라운드에 도달해 중단했습니다.", 400, "tool_round_limit");
+            accumulator.beginRound();
+            JSONArray assistantContent = new JSONArray(); if (roundText.length() > 0) { JSONObject tb = new JSONObject(); tb.put("type", "text"); tb.put("text", roundText.toString()); assistantContent.put(tb); }
+            JSONArray toolBlocks = accumulator.anthropicCalls(); for (int ti = 0; ti < toolBlocks.length(); ti++) assistantContent.put(toolBlocks.get(ti));
+            JSONObject assistantMessage = new JSONObject(); assistantMessage.put("role", "assistant"); assistantMessage.put("content", assistantContent); messages.put(assistantMessage);
+            JSONArray resultBlocks = new JSONArray();
+            for (LocalToolAccumulator.Call call : pending) {
+                control.throwIfCancelled();
+                String status = "create_pdf".equals(call.name) ? "PDF 문서 생성 중…" : ("crop_pdf_region".equals(call.name) ? "PDF 영역 자르는 중…" : "로컬 도구 실행 중…"); sink.onToolStatus(status);
+                LocalToolRegistry.lastCreatedDocument = null; JSONObject result = accumulator.execute(context, history, call); control.throwIfCancelled();
+                AppModels.DocumentAttachment created = LocalToolRegistry.lastCreatedDocument; LocalToolRegistry.lastCreatedDocument = null; if (created != null) sink.onToolDocument(created);
+                JSONObject block = new JSONObject(); block.put("type", "tool_result"); block.put("tool_use_id", call.id); block.put("content", result.toString()); resultBlocks.put(block);
+            }
+            JSONObject toolMessage = new JSONObject(); toolMessage.put("role", "user"); toolMessage.put("content", resultBlocks); messages.put(toolMessage);
+            // Next iteration sends assistant tool_use blocks followed by user tool_result blocks.
         }
     }
 }

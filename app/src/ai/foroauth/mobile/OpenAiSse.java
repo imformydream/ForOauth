@@ -50,6 +50,12 @@ public final class OpenAiSse {
                         if (r2 instanceof String) reasoning = (String) r2;
                     }
                     if (reasoning != null && !reasoning.isEmpty()) sink.onDelta(reasoning, true);
+                    JSONArray toolCalls = delta.optJSONArray("tool_calls");
+                    if (toolCalls != null) for (int ti = 0; ti < toolCalls.length(); ti++) {
+                        JSONObject tc = toolCalls.optJSONObject(ti); if (tc == null) continue;
+                        int index = tc.optInt("index", ti); String id = tc.optString("id", ""); JSONObject fn = tc.optJSONObject("function"); String name = fn == null ? "" : fn.optString("name", ""); String arguments = fn == null ? "" : fn.optString("arguments", "");
+                        sink.onToolCallDelta(index, id, name, arguments);
+                    }
                     return false;
                 }
             });

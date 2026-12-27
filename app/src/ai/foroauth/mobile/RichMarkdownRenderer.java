@@ -18,6 +18,9 @@ import java.util.List;
 public final class RichMarkdownRenderer {
     private RichMarkdownRenderer() {}
 
+    private static final java.util.regex.Pattern LOCAL_IMG = java.util.regex.Pattern.compile("^!\\[([^\\]]*)\\]\\(local://([A-Za-z0-9_-]{1,96})\\)\\s*$");
+    public static boolean hasLocalImage(String markdown) { if (markdown == null) return false; for (String line : markdown.split("\n")) if (LOCAL_IMG.matcher(line.trim()).matches()) return true; return false; }
+
     public static boolean hasTable(String markdown) {
         if (markdown == null || !markdown.contains("|")) return false;
         String[] lines = markdown.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
@@ -39,6 +42,7 @@ public final class RichMarkdownRenderer {
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i]; String trimmed = line.trim();
             if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) { fenced = !fenced; prose.append(line).append('\n'); continue; }
+            if (!fenced) { java.util.regex.Matcher im = LOCAL_IMG.matcher(trimmed); if (im.matches()) { flushProse(context, host, prose); addLocalImageView(context, host, im.group(1), im.group(2), contentWidthPx); continue; } }
             if (!fenced && i + 1 < lines.length && line.contains("|") && MarkdownRenderer.isTableSeparator(lines[i + 1])) {
                 flushProse(context, host, prose);
                 List<String> headerRaw = MarkdownRenderer.splitTableCells(line);
@@ -54,6 +58,15 @@ public final class RichMarkdownRenderer {
             prose.append(line).append('\n');
         }
         flushProse(context, host, prose);
+    }
+
+    private static void addLocalImageView(Context context, LinearLayout host, String alt, String id, int contentWidthPx) {
+        android.graphics.Bitmap bm = LocalAssetStore.decode(context, id, 1600);
+        if (bm == null) { TextView miss = UiKit.text(context, "[이미지를 불러오지 못했습니다: " + alt + "]", 13.2f, UiKit.MUTED); miss.setPadding(UiKit.dp(10), UiKit.dp(8), UiKit.dp(10), UiKit.dp(8)); host.addView(miss); return; }
+        android.widget.ImageView iv = new android.widget.ImageView(context); iv.setAdjustViewBounds(true); iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER); iv.setImageBitmap(bm); iv.setContentDescription(alt); iv.setBackground(UiKit.roundedStroke(UiKit.PAPER, UiKit.OUTLINE, 10f, 1f)); iv.setClipToOutline(true); iv.setClickable(true);
+        final AppModels.ImageAttachment preview = new AppModels.ImageAttachment("image/jpeg", ""); preview.filePath = LocalAssetStore.file(context, id).getAbsolutePath(); iv.setOnClickListener(new android.view.View.OnClickListener() { @Override public void onClick(android.view.View v) { if (context instanceof MainActivity) ((MainActivity) context).showImagePreview(preview); } });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(contentWidthPx, android.view.ViewGroup.LayoutParams.WRAP_CONTENT); lp.topMargin = UiKit.dp(6); lp.bottomMargin = UiKit.dp(6); host.addView(iv, lp);
+        if (alt != null && !alt.trim().isEmpty()) { TextView cap = UiKit.text(context, alt, 11.5f, UiKit.MUTED); cap.setPadding(0, 0, 0, UiKit.dp(4)); host.addView(cap); }
     }
 
     private static void flushProse(Context context, LinearLayout host, StringBuilder prose) {

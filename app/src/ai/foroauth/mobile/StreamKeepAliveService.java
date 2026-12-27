@@ -31,6 +31,8 @@ public final class StreamKeepAliveService extends Service {
     public static volatile Runnable stopCallback;
     public static volatile String lastError = "";
     public static volatile boolean working = false;
+    public static volatile String activityStatus = "작업하는 중";
+    public static void setActivityStatus(String s) { activityStatus = s == null || s.trim().isEmpty() ? "작업하는 중" : s.trim(); }
     public static volatile String stateDescription = "중지됨";
     private PowerManager.WakeLock wakeLock;
     private Icon largeIcon;
@@ -94,7 +96,7 @@ public final class StreamKeepAliveService extends Service {
         Notification.Builder b = new Notification.Builder(this, CHANNEL_ID);
         if (largeIcon != null) b.setLargeIcon(largeIcon);
         b.setSmallIcon(android.R.drawable.stat_notify_chat).setColor(0xFF2563EB)
-            .setContentTitle("[ForOauth] " + taskTitle).setContentText("작업하는 중").setTicker("작업하는 중")
+            .setContentTitle("[ForOauth] " + taskTitle).setContentText(activityStatus).setTicker(activityStatus)
             .setProgress(100, Math.max(1, percent), false).setShowWhen(false).setOngoing(true).setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_PROGRESS).setPriority(Notification.PRIORITY_DEFAULT).setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(openIntent)
             .addAction(new Notification.Action.Builder(Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel), "[ForOauth] 중지", stopIntent).build());
@@ -129,7 +131,7 @@ public final class StreamKeepAliveService extends Service {
             } catch (Throwable t) { lastError = t.getClass().getSimpleName() + ": " + String.valueOf(t.getMessage()); stateDescription = "시작 실패: " + lastError; stopSelf(); return START_NOT_STICKY; }
             return START_STICKY;
         }
-        working = true; stateDescription = "응답 생성 중";
+        working = true; stateDescription = "응답 생성 중"; activityStatus = "작업하는 중";
         String title = intent == null ? null : intent.getStringExtra(EXTRA_TITLE);
         taskTitle = title == null || title.trim().isEmpty() ? "AI 응답" : title.trim();
         startedAt = SystemClock.elapsedRealtime();

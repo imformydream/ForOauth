@@ -66,7 +66,7 @@ if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile failed' }
 
 Write-Host '[2/7] Linking manifest and resources'
 $resApk = Join-Path $buildDir 'resources.apk'
-& $aapt2 link -o $resApk --manifest $manifestPath -I $androidJar --java (Join-Path $buildDir 'gen') --min-sdk-version 26 --target-sdk-version 35 --version-code 128 --version-name 1.5.0 --auto-add-overlay -A (Join-Path $appDir 'assets') $resZip
+& $aapt2 link -o $resApk --manifest $manifestPath -I $androidJar --java (Join-Path $buildDir 'gen') --min-sdk-version 26 --target-sdk-version 35 --version-code 140 --version-name 1.8.5 --auto-add-overlay -A (Join-Path $appDir 'assets') $resZip
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 Write-Host '[3/7] Compiling Java'

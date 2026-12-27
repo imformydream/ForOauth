@@ -96,7 +96,12 @@ public final class AppModels {
         public String mime = "text/plain";
         public String text = "";
         public List<ImageAttachment> pages = new ArrayList<>();
+        public java.util.List<AssetInfo> assets = new ArrayList<>();
+        public String docId = "";
+        public String filePath = "";
+        public int totalPages = 0;
         public DocumentAttachment() {}
+        public static final class AssetInfo { public String id = "", alt = ""; public int page = 0, width = 0, height = 0; public AssetInfo() {} public AssetInfo(String id, int page, int width, int height, String alt) { this.id = id; this.page = page; this.width = width; this.height = height; this.alt = alt == null ? "" : alt; } }
         public DocumentAttachment(String name, String mime, String text) { this.name = name; this.mime = mime; this.text = text; }
     }
 
